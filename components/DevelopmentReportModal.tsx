@@ -19,6 +19,7 @@ import {
   FiCheck,
   FiDownload,
 } from "react-icons/fi";
+import { isReportToken } from "@/lib/report-token";
 import { FaWhatsapp } from "react-icons/fa";
 import { downloadPdfBlob, generateReportPdfBlob } from "@/utils/exportPdf";
 
@@ -87,7 +88,7 @@ function DevelopmentReportBody({
   const transition = useSoftTransition();
   const reportRef = useRef<HTMLDivElement>(null);
   const [emailInput, setEmailInput] = useState(parentEmail);
-  const [activeToken, setActiveToken] = useState(reportToken);
+  const [isUpdatingLink, setIsUpdatingLink] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isProcessingPdf, setIsProcessingPdf] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -115,19 +116,32 @@ function DevelopmentReportBody({
     }
   };
 
-  const getOrGenerateToken = async (): Promise<string> => {
-    if (activeToken) return activeToken;
-    const newToken = crypto.randomUUID();
-    setActiveToken(newToken);
-    if (studentId) {
-      await fetch(`/api/students/${studentId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reportToken: newToken }),
-      });
-      onReportTokenSaved?.(newToken);
+  const renewReportLink = async () => {
+    const response = await fetch(`/api/students/${studentId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ renewReportLink: true }),
+    });
+    if (!response.ok) throw new Error();
+    const { reportToken: token } = await response.json();
+    if (!isReportToken(token)) throw new Error();
+    onReportTokenSaved?.(token);
+    setCopiedLink(false);
+    return token;
+  };
+
+  const handleRenewLink = async () => {
+    if (!studentId || isUpdatingLink) return;
+    if (!window.confirm("Eski bağlantı artık açılmayacak. Yeni bağlantı oluşturulsun mu?")) return;
+    setIsUpdatingLink(true);
+    try {
+      await renewReportLink();
+      toast.success("Eski bağlantı iptal edildi. Yeni bağlantıyı kopyalayabilirsiniz.");
+    } catch {
+      toast.error("Bağlantı yenilenemedi. Sayfayı yenileyip tekrar deneyin.");
+    } finally {
+      setIsUpdatingLink(false);
     }
-    return newToken;
   };
 
   const getReportUrl = (tokenVal: string) => {
@@ -191,16 +205,19 @@ function DevelopmentReportBody({
   };
 
   const handleCopyLink = async () => {
-    if (!studentId) return;
+    if (!studentId || isUpdatingLink) return;
+    setIsUpdatingLink(true);
     try {
-      const currentToken = await getOrGenerateToken();
+      const currentToken = isReportToken(reportToken) ? reportToken : await renewReportLink();
       const reportUrl = getReportUrl(currentToken);
       await navigator.clipboard.writeText(reportUrl);
       setCopiedLink(true);
       toast.success("Rapor bağlantısı panoya kopyalandı!");
       setTimeout(() => setCopiedLink(false), 2500);
     } catch {
-      toast.error("Bağlantı kopyalanamadı.");
+      toast.error("Bağlantı kopyalanamadı. Lütfen tekrar deneyin.");
+    } finally {
+      setIsUpdatingLink(false);
     }
   };
 
@@ -329,6 +346,7 @@ function DevelopmentReportBody({
 
               <button
                 type="button"
+                disabled={isUpdatingLink}
                 onClick={() => void handleCopyLink()}
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white text-slate-700 border border-slate-200 text-sm font-medium rounded-xl hover:bg-slate-100 active:scale-95 transition-all shrink-0 cursor-pointer shadow-2xs"
                 title="Web raporu bağlantısını kopyala"
@@ -347,6 +365,17 @@ function DevelopmentReportBody({
                   </>
                 )}
               </button>
+
+              {isReportToken(reportToken) && (
+                <button
+                  type="button"
+                  disabled={isUpdatingLink}
+                  onClick={() => void handleRenewLink()}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60 sm:text-sm"
+                >
+                  Bağlantıyı Yenile
+                </button>
+              )}
 
               <button
                 type="button"

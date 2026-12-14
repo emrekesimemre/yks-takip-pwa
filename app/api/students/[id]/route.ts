@@ -38,11 +38,6 @@ export async function GET(
       return jsonError("Öğrenci bulunamadı veya yetkiniz yok.", 404);
     }
 
-    if (!student.reportToken) {
-      student.reportToken = crypto.randomUUID();
-      await student.save();
-    }
-
     return NextResponse.json(student.toObject({ flattenMaps: true }), {
       status: 200,
     });
@@ -93,7 +88,11 @@ export async function PATCH(
     const student = await Student.findOneAndUpdate(
       { _id: id, teacherEmail: auth.email },
       { $set: updateFields },
-      { returnDocument: "after" },
+      {
+        returnDocument: "after",
+        // Sharing a link should not reset the student's inactivity counter.
+        timestamps: !parsed.data.renewReportLink || Object.keys(updateFields).length > 1,
+      },
     );
 
     if (!student) {

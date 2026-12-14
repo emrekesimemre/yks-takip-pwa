@@ -40,6 +40,7 @@ export async function POST(req: Request) {
     });
 
     const newStudent = await Student.create({
+      reportToken: crypto.randomUUID(),
       name: parsed.data.name,
       grade: parsed.data.grade,
       field: parsed.data.field,

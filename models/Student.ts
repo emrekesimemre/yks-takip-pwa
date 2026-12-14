@@ -95,7 +95,6 @@ const StudentSchema = new Schema(
     parentPhone: { type: String, default: "", trim: true, maxlength: 25 },
     reportToken: {
       type: String,
-      default: () => crypto.randomUUID(),
       trim: true,
     },
     notes: { type: String, default: "", trim: true, maxlength: 1000 },

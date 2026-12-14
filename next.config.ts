@@ -5,10 +5,18 @@ const withPWA = withPWAInit({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
   register: true,
+  extendDefaultRuntimeCaching: true,
   fallbacks: {
     document: "/~offline",
   },
   workboxOptions: {
+    runtimeCaching: [
+      {
+        urlPattern: ({ sameOrigin, url }) =>
+          sameOrigin && url.pathname.startsWith("/report/"),
+        handler: "NetworkOnly",
+      },
+    ],
     skipWaiting: true,
     clientsClaim: true,
   },
@@ -62,6 +70,13 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers,
+      },
+      {
+        source: "/report/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
       },
     ];
   },

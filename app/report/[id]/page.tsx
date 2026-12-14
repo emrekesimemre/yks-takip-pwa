@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { isValidObjectId } from "mongoose";
+import { isReportToken } from "@/lib/report-token";
 import connectMongo from "@/lib/mongo";
 import Student from "@/models/Student";
 import DevelopmentReportView from "@/components/DevelopmentReportView";
@@ -15,32 +16,25 @@ export const metadata: Metadata = {
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string | string[] }>;
 };
 
 export default async function ReportPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { token } = await searchParams;
 
-  if (!id || !isValidObjectId(id)) {
+  if (!id || !isValidObjectId(id) || !isReportToken(token)) {
     return <InvalidReportLink />;
   }
 
   await connectMongo();
-  const student = await Student.findById(id);
+  const student = await Student.findOne(
+    { _id: id, reportToken: token },
+    "name grade field target topics solvedQuestionsByCourse solvedQuestionsByTopic mockExams schoolGrades",
+  );
 
   if (!student) {
     return <InvalidReportLink />;
-  }
-
-  // If token is provided and differs, sync it to student document
-  if (token && student.reportToken !== token) {
-    student.reportToken = token;
-    try {
-      await student.save();
-    } catch (e) {
-      console.warn("Could not sync reportToken:", e);
-    }
   }
 
   const studentObj = JSON.parse(
@@ -104,7 +98,7 @@ function InvalidReportLink() {
           Rapor Bağlantısı Geçersiz
         </h1>
         <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-          Bu gelişim raporu bağlantısı geçersiz veya süresi dolmuş olabilir.
+          Bu bağlantı geçersiz veya öğretmen tarafından iptal edilmiş olabilir.
           Güncel gelişim raporuna ulaşmak için lütfen öğrencinin danışman
           öğretmeni ile iletişime geçin.
         </p>

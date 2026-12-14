@@ -86,7 +86,7 @@ export const patchStudentSchema = z.object({
   target: z.string().trim().max(80).optional(),
   parentEmail: z.unknown().optional(),
   parentPhone: z.string().trim().max(25).optional(),
-  reportToken: z.string().trim().max(60).optional(),
+  renewReportLink: z.literal(true).optional(),
   notes: z.string().trim().max(1000).optional(),
 });
 
@@ -141,7 +141,7 @@ export function studentPatchToUpdate(body: StudentPatchInput) {
   if (body.field !== undefined) updateFields.field = body.field;
   if (body.target !== undefined) updateFields.target = body.target;
   if (body.parentPhone !== undefined) updateFields.parentPhone = body.parentPhone;
-  if (body.reportToken !== undefined) updateFields.reportToken = body.reportToken;
+  if (body.renewReportLink) updateFields.reportToken = crypto.randomUUID();
   if (body.notes !== undefined) updateFields.notes = body.notes;
   return updateFields;
 }

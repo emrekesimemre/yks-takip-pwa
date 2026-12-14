@@ -772,7 +772,9 @@ export default function StudentDetailClient({
           updateCurrentStudent({ parentEmail: savedParentEmail });
         }}
         onReportTokenSaved={(savedToken) => {
-          updateCurrentStudent({ reportToken: savedToken });
+          if (useStudentStore.getState().currentStudent?._id === studentId) {
+            updateCurrentStudent({ reportToken: savedToken });
+          }
         }}
       />
 
