@@ -25,5 +25,23 @@ export function assertServerEnv() {
 }
 
 export function getMongodbUri() {
-  return readRequired("MONGODB_URI");
+  const uri = readRequired("MONGODB_URI");
+  if (process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV !== "production") {
+    const message = "Geliştirme için .env.local veya Preview ayarında yks_development_user ve /yks-development gerekli.";
+    let url: URL;
+    try {
+      url = new URL(uri);
+    } catch {
+      throw new Error(message);
+    }
+    if (
+      url.protocol !== "mongodb+srv:" ||
+      url.username !== "yks_development_user" ||
+      url.pathname !== "/yks-development" ||
+      !url.password
+    ) {
+      throw new Error(message);
+    }
+  }
+  return uri;
 }

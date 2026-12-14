@@ -12,6 +12,8 @@ let transporterKey = "";
 
 export function isMailConfigured() {
   return Boolean(
+    process.env.NODE_ENV === "production" &&
+    process.env.VERCEL_ENV === "production" &&
     process.env.SMTP_USER?.trim() && process.env.SMTP_APP_PASSWORD?.trim(),
   );
 }
@@ -49,6 +51,7 @@ export async function sendMail(input: {
   html: string;
   replyTo?: string;
 }): Promise<SendMailResult> {
+  if (!isMailConfigured()) return { sent: false, reason: "not_configured" };
   const user = process.env.SMTP_USER?.trim();
   const pass = process.env.SMTP_APP_PASSWORD?.replace(/\s/g, "");
   if (!user || !pass) {
