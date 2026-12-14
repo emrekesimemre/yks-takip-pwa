@@ -1,6 +1,8 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmProvider";
 import { useState, useCallback } from "react";
+import { toast } from "sonner";
 import type { SchoolExamEntry } from "@/store/useStudentStore";
 import { FiPlus, FiTrash2, FiBook } from "react-icons/fi";
 
@@ -74,7 +76,8 @@ function getSubjectsForGrade(grade?: string): string[] {
 type Props = {
   grade?: string;
   schoolGrades: SchoolExamEntry[];
-  onSave: (grades: SchoolExamEntry[]) => void;
+  customSubjects?: string[];
+  onSave: (grades: SchoolExamEntry[], customSubjects?: string[]) => void;
   isSaving?: boolean;
 };
 
@@ -89,10 +92,6 @@ function getEntries(
   term: TermKey,
 ): SchoolExamEntry[] {
   return grades.filter((g) => g.subject === subject && g.term === term);
-}
-
-function buildId(subject: string, term: TermKey, examIndex: 1 | 2 | 3): string {
-  return `term${term}-${subject.replace(/\s+/g, "_")}-${examIndex}`;
 }
 
 function calcAverage(entries: SchoolExamEntry[]): number | null {
@@ -111,24 +110,26 @@ function avgColor(avg: number | null): string {
 export default function SchoolGradesTab({
   grade,
   schoolGrades,
+  customSubjects = [],
   onSave,
   isSaving,
 }: Props) {
   const subjects = getSubjectsForGrade(grade);
+  const ask = useConfirm();
   const [activeTerm, setActiveTerm] = useState<TermKey>(1);
   const [customSubject, setCustomSubject] = useState("");
-  const [allSubjects, setAllSubjects] = useState<string[]>(subjects);
+  const allSubjects = [...new Set([...subjects, ...customSubjects, ...schoolGrades.map(g => g.subject)])];
 
   // Ekstra ders ekle
-  const handleAddCustomSubject = useCallback(() => {
+  const handleAddCustomSubject = () => {
     const name = customSubject.trim();
     if (!name || allSubjects.includes(name)) {
-      setCustomSubject("");
+      toast.error(name ? "Bu ders zaten listede." : "Ders adını girin.");
       return;
     }
-    setAllSubjects((prev) => [...prev, name]);
+    onSave(schoolGrades, [...customSubjects, name]);
     setCustomSubject("");
-  }, [customSubject, allSubjects]);
+  };
 
   // Not değiştir
   const handleScoreChange = useCallback(
@@ -138,7 +139,8 @@ export default function SchoolGradesTab({
       examIndex: 1 | 2 | 3,
       rawValue: string,
     ) => {
-      const id = buildId(subject, term, examIndex);
+      const previous = schoolGrades.find(g => g.subject === subject && g.term === term && g.examIndex === examIndex);
+      const id = previous?.id ?? crypto.randomUUID();
       const value = rawValue === "" ? null : parseFloat(rawValue);
 
       let updated: SchoolExamEntry[];
@@ -147,8 +149,7 @@ export default function SchoolGradesTab({
         updated = schoolGrades.filter((g) => g.id !== id);
       } else {
         const score = Math.max(0, Math.min(100, value));
-        const existing = schoolGrades.find((g) => g.id === id);
-        if (existing) {
+        if (previous) {
           updated = schoolGrades.map((g) =>
             g.id === id ? { ...g, score } : g,
           );
@@ -161,17 +162,20 @@ export default function SchoolGradesTab({
     [schoolGrades, onSave],
   );
 
-  // Dersin tüm notlarını sil
-  const handleDeleteSubject = useCallback(
-    (subject: string) => {
-      const updated = schoolGrades.filter((g) => g.subject !== subject);
-      onSave(updated);
-      if (!subjects.includes(subject)) {
-        setAllSubjects((prev) => prev.filter((s) => s !== subject));
+  const handleDeleteSubject = async (subject: string) => {
+    const hasScores = schoolGrades.some(g => g.subject === subject && g.term === activeTerm);
+    if (hasScores) {
+      if (!(await ask(`${subject} dersinin yalnızca ${activeTerm}. dönem notları silinsin mi?`, "Sil", true))) return;
+      const kept = schoolGrades.filter(g => g.subject !== subject || g.term !== activeTerm);
+      const extras = subjects.includes(subject) || customSubjects.includes(subject)
+        ? customSubjects : [...customSubjects, subject];
+      onSave(kept, extras);
+    } else if (!subjects.includes(subject) && !schoolGrades.some(g => g.subject === subject)) {
+      if (await ask(`${subject} özel dersi kaldırılsın mı?`, "Kaldır", true)) {
+        onSave(schoolGrades, customSubjects.filter(s => s !== subject));
       }
-    },
-    [schoolGrades, onSave, subjects],
-  );
+    }
+  };
 
   if (grade === "mezun") {
     return (
@@ -264,17 +268,26 @@ export default function SchoolGradesTab({
                           type="number"
                           min={0}
                           max={100}
-                          step={0.5}
+                          step="any"
                           placeholder="—"
-                          value={entry?.score ?? ""}
-                          onChange={(e) =>
+                          key={`${activeTerm}-${entry?.score ?? "empty"}`}
+                          aria-label={`${subject} ${activeTerm}. dönem ${examIndex}. yazılı`}
+                          defaultValue={entry?.score ?? ""}
+                          onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                          onBlur={(e) => {
+                            if (!e.target.validity.valid) {
+                              toast.error("0 ile 100 arasında bir not girin.");
+                              e.target.value = String(entry?.score ?? "");
+                              return;
+                            }
+                            if (e.target.value === String(entry?.score ?? "")) return;
                             handleScoreChange(
                               subject,
                               activeTerm,
                               examIndex,
                               e.target.value,
-                            )
-                          }
+                            );
+                          }}
                           className="w-20 text-center border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 transition-all placeholder-slate-300"
                         />
                       </td>
@@ -288,7 +301,9 @@ export default function SchoolGradesTab({
                   <td className="px-2 py-2 text-center">
                     <button
                       onClick={() => handleDeleteSubject(subject)}
-                      title="Dersi ve tüm notlarını sil"
+                      disabled={!termEntries.length && (subjects.includes(subject) || schoolGrades.some(g => g.subject === subject))}
+                      title={termEntries.length ? `${activeTerm}. dönem notlarını sil` : "Boş özel dersi kaldır"}
+                      aria-label={termEntries.length ? `${subject} ${activeTerm}. dönem notlarını sil` : `${subject} dersini kaldır`}
                       className="text-slate-300 hover:text-red-400 transition-colors p-1"
                     >
                       <FiTrash2 size={14} />
@@ -311,6 +326,7 @@ export default function SchoolGradesTab({
       <div className="flex gap-2 items-center pt-1">
         <input
           type="text"
+          maxLength={60}
           value={customSubject}
           onChange={(e) => setCustomSubject(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleAddCustomSubject()}

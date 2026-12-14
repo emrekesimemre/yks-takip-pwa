@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { FiEdit2, FiShield, FiTrash2, FiUserPlus } from "react-icons/fi";
+import { showFormError } from "@/utils/form-toast";
+import { useEffect, useState } from "react";
+import { FiEdit2, FiShield, FiTrash2 } from "react-icons/fi";
 import { toast } from "sonner";
 import ConfirmModal from "@/components/ConfirmModal";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
@@ -30,17 +31,10 @@ export default function AdminStaffPanel() {
   const [data, setData] = useState<StaffResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  const [teacherRole, setTeacherRole] = useState(true);
-  const [adminRole, setAdminRole] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StaffMember | null>(null);
   const [editingEmail, setEditingEmail] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
-  const roleUpdateGen = useRef(0);
-
   useEffect(() => {
     const controller = new AbortController();
 
@@ -72,63 +66,15 @@ export default function AdminStaffPanel() {
 
   const applyResponse = (body: StaffResponse) => {
     setData(body);
-    setError("");
-  };
-
-  const addStaff = async () => {
-    const parsedName = parseStaffName(name);
-    if (!parsedName.ok) {
-      setError(parsedName.message);
-      return;
-    }
-
-    const roles: StaffRole[] = [
-      ...(adminRole ? (["admin"] as const) : []),
-      ...(teacherRole ? (["teacher"] as const) : []),
-    ];
-    if (roles.length === 0) {
-      setError("En az bir rol seçin.");
-      return;
-    }
-
-    setIsSaving(true);
-    setError("");
-    try {
-      const res = await fetch("/api/admin/staff", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, name: parsedName.name, roles }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error || "Personel eklenemedi.");
-      applyResponse(body);
-      setEmail("");
-      setName("");
-      setTeacherRole(true);
-      setAdminRole(false);
-      if (body.emailSent) {
-        toast.success("Personel eklendi. Davet maili gönderildi.");
-      } else {
-        toast.warning("Personel eklendi, mail gönderilemedi.");
-      }
-    } catch (saveError: unknown) {
-      setError(
-        saveError instanceof Error ? saveError.message : "Personel eklenemedi.",
-      );
-    } finally {
-      setIsSaving(false);
-    }
   };
 
   const updateRoles = async (member: StaffMember, roles: StaffRole[]) => {
     if (roles.length === 0) {
-      setError("En az bir rol seçin.");
+      toast.error("En az bir rol seçin.");
       return;
     }
 
-    const gen = ++roleUpdateGen.current;
     setPendingEmail(member.email);
-    setError("");
     try {
       const res = await fetch("/api/admin/staff", {
         method: "PATCH",
@@ -136,7 +82,6 @@ export default function AdminStaffPanel() {
         body: JSON.stringify({ email: member.email, roles }),
       });
       const body = await res.json();
-      if (gen !== roleUpdateGen.current) return;
       if (!res.ok) throw new Error(body.error || "Roller güncellenemedi.");
       applyResponse(body);
       if (body.emailSent) {
@@ -145,23 +90,19 @@ export default function AdminStaffPanel() {
         toast.warning("Yetkiler güncellendi, mail gönderilemedi.");
       }
     } catch (saveError: unknown) {
-      if (gen !== roleUpdateGen.current) return;
-      setError(
+      toast.error(
         saveError instanceof Error
           ? saveError.message
           : "Roller güncellenemedi.",
       );
     } finally {
-      if (gen === roleUpdateGen.current) {
-        setPendingEmail(null);
-      }
+      setPendingEmail(null);
     }
   };
 
   const removeStaff = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || pendingEmail) return;
     setPendingEmail(deleteTarget.email);
-    setError("");
     try {
       const res = await fetch("/api/admin/staff", {
         method: "DELETE",
@@ -172,10 +113,12 @@ export default function AdminStaffPanel() {
       if (!res.ok) throw new Error(body.error || "Personel silinemedi.");
       applyResponse(body);
       setDeleteTarget(null);
+      toast.success("Personel kaldırıldı.");
     } catch (saveError: unknown) {
-      setError(
+      toast.error(
         saveError instanceof Error ? saveError.message : "Personel silinemedi.",
       );
+      setDeleteTarget(null);
     } finally {
       setPendingEmail(null);
     }
@@ -184,7 +127,7 @@ export default function AdminStaffPanel() {
   const saveName = async (member: StaffMember) => {
     const parsedName = parseStaffName(draftName);
     if (!parsedName.ok) {
-      setError(parsedName.message);
+      toast.error(parsedName.message);
       return;
     }
     if (parsedName.name === member.name) {
@@ -193,7 +136,6 @@ export default function AdminStaffPanel() {
     }
 
     setPendingEmail(member.email);
-    setError("");
     try {
       const res = await fetch("/api/admin/staff", {
         method: "PATCH",
@@ -206,7 +148,7 @@ export default function AdminStaffPanel() {
       setEditingEmail(null);
       toast.success("Ad soyad güncellendi.");
     } catch (saveError: unknown) {
-      setError(
+      toast.error(
         saveError instanceof Error
           ? saveError.message
           : "Ad soyad güncellenemedi.",
@@ -222,96 +164,21 @@ export default function AdminStaffPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="card-premium p-4 sm:p-5 border border-slate-100 space-y-4">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-xl bg-violet-50 flex items-center justify-center shrink-0">
-            <FiUserPlus className="text-xl text-violet-600" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Yeni personel
-            </h2>
-            <p className="text-sm text-slate-500 mt-1">
-              Giriş Google hesabıyla yapılır. E-posta, kullanıcının Google
-              adresinin aynısı olmalıdır.
-            </p>
-          </div>
-        </div>
-
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void addStaff();
-          }}
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="staff-name"
-                className="block text-sm font-semibold text-slate-700 mb-2"
-              >
-                Ad soyad
-              </label>
-              <input
-                id="staff-name"
-                type="text"
-                value={name}
-                maxLength={STAFF_NAME_MAX}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Örn: Ayşe Yılmaz"
-                className="w-full min-h-13 px-4 py-3 rounded-xl border border-slate-200 text-base bg-white focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="staff-email"
-                className="block text-sm font-semibold text-slate-700 mb-2"
-              >
-                E-posta
-              </label>
-              <input
-                id="staff-email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="ornek@gmail.com"
-                className="w-full min-h-13 px-4 py-3 rounded-xl border border-slate-200 text-base bg-white focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400"
-              />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <RoleCheck
-              label="Öğretmen"
-              checked={teacherRole}
-              onChange={setTeacherRole}
-            />
-            <RoleCheck
-              label="Yönetici"
-              checked={adminRole}
-              onChange={setAdminRole}
-            />
-            <button
-              type="submit"
-              /* disabled={
-                isSaving || email.trim().length === 0 || name.trim().length === 0
-              } */
-              disabled={true}
-              className="btn-primary disabled:opacity-60"
-            >
-              {isSaving ? "Ekleniyor..." : "Ekle"}
-            </button>
-          </div>
-        </form>
-      </div>
+      <p className="text-sm text-slate-600">
+        Yeni personel ekleme kapalı. Öğretmen rolünü kaldırırsanız kişi kendi
+        öğrenci listesine erişemez. Öğrenci kayıtları korunur.
+      </p>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
 
-      {!data || data.staff.length === 0 ? (
+      {!data ? null : data.staff.length === 0 ? (
         <div className="card-premium p-12 text-center border border-slate-100">
           <p className="text-slate-600">Henüz personel yok.</p>
         </div>
@@ -319,7 +186,7 @@ export default function AdminStaffPanel() {
         <div className="space-y-3">
           {data.staff.map((member) => {
             const isSelf = member.email === data.currentEmail;
-            const busy = pendingEmail === member.email;
+            const busy = pendingEmail !== null;
             const adminLocked = member.lockedAdmin || isSelf;
 
             return (
@@ -330,7 +197,7 @@ export default function AdminStaffPanel() {
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
                     {editingEmail === member.email ? (
-                      <form
+                      <form onInvalidCapture={showFormError}
                         className="flex flex-col gap-2 sm:flex-row sm:items-center"
                         onSubmit={(event) => {
                           event.preventDefault();
@@ -390,7 +257,6 @@ export default function AdminStaffPanel() {
                           onClick={() => {
                             setDraftName(member.name ?? "");
                             setEditingEmail(member.email);
-                            setError("");
                           }}
                           className="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-violet-700 hover:bg-violet-50 disabled:opacity-40"
                         >
@@ -482,7 +348,7 @@ export default function AdminStaffPanel() {
 
 function staffRemovalMessage(member: StaffMember) {
   const label = member.name ? `${member.name} (${member.email})` : member.email;
-  return `${label} hesabının panele girişi kapanacak. Öğrenci kayıtları silinmez.`;
+  return `${label} hesabının panele girişi kapanacak. Öğrenci kayıtları silinmez. Panelden yeniden personel eklenemez.`;
 }
 
 function adminCheckboxTitle(lockedAdmin: boolean, isSelf: boolean) {

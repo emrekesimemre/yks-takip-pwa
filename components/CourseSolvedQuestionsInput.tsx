@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 
 type Props = {
   label?: string;
@@ -26,8 +27,12 @@ export default function CourseSolvedQuestionsInput({
     : "w-24 px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 bg-white transition-all disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed";
 
   const commit = () => {
-    const num = parseInt(local, 10);
-    onChange(Number.isNaN(num) || num < 0 ? 0 : num);
+    const num = Number(local);
+    if (!Number.isInteger(num) || num < 0 || num > 100000) {
+      toast.error("Soru sayısı için 0 ile 100.000 arasında bir tam sayı girin.");
+      return;
+    }
+    if (num !== value) onChange(num);
   };
 
   if (compact) {

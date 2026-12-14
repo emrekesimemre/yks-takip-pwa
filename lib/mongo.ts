@@ -1,9 +1,8 @@
 import mongoose from "mongoose";
 import { getMongodbUri } from "@/lib/env";
 
-const MONGODB_URI = getMongodbUri();
-
 type MongooseCache = {
+  uri?: string;
   conn: typeof mongoose | null;
   promise: Promise<typeof mongoose> | null;
 };
@@ -24,6 +23,10 @@ if (!global.mongooseCache) {
 }
 
 async function connectMongo() {
+  const uri = getMongodbUri();
+  if ((cached.conn || cached.promise) && cached.uri !== uri) {
+    throw new Error("MongoDB ayarı değişti. Sunucuyu yeniden başlatın.");
+  }
   if (cached.conn) {
     return cached.conn;
   }
@@ -36,7 +39,8 @@ async function connectMongo() {
       socketTimeoutMS: 45_000,
     };
 
-    cached.promise = mongoose.connect(MONGODB_URI!, opts).then((mongoose) => {
+    cached.uri = uri;
+    cached.promise = mongoose.connect(uri, opts).then((mongoose) => {
       return mongoose;
     });
   }

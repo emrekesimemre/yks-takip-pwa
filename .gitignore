@@ -50,3 +50,10 @@ public/swe-worker-*.js
 public/swe-worker-*.js.map
 public/fallback-*.js
 public/fallback-*.js.map
+
+# Private database snapshots
+*.yks
+
+# Local PDFs outside the application
+/YKS-Takip-Kullanim-Kilavuzu.pdf
+/kudus-benim-ayraclar/*.pdf

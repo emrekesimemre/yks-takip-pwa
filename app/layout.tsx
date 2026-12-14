@@ -1,3 +1,4 @@
+import ConfirmProvider from "@/components/ConfirmProvider";
 import AuthProvider from "@/components/AuthProvider";
 import OfflineBanner from "@/components/OfflineBanner";
 import PullToRefresh from "@/components/PullToRefresh";
@@ -15,6 +16,7 @@ const inter = Inter({
 });
 
 const APP_NAME = "MentorApp";
+const isPreview = process.env.VERCEL_ENV === "preview";
 const APP_TITLE = "MentorApp — Akademik Takip Sistemi";
 const APP_DESCRIPTION =
   "Lise ve üniversite hazırlık öğrencileri için haftalık ders ve gelişim takip sistemi";
@@ -70,14 +72,21 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="tr">
+    <html lang="tr" data-preview={isPreview || undefined}>
       <body
         className={`${inter.variable} font-sans antialiased overflow-x-hidden`}
         suppressHydrationWarning
       >
+        {isPreview && (
+          <div className="preview-banner sticky top-0 z-40 flex items-center justify-center bg-orange-400 text-xs font-bold tracking-widest text-slate-950 print:hidden">
+            TEST ORTAMI
+          </div>
+        )}
         <PullToRefresh />
         <OfflineBanner />
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <ConfirmProvider>{children}</ConfirmProvider>
+        </AuthProvider>
         <Toaster
           position="top-right"
           richColors

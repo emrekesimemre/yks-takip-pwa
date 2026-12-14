@@ -17,13 +17,18 @@ import {
 import CourseSolvedQuestionsInput from "@/components/CourseSolvedQuestionsInput";
 import { FiCheck, FiSearch } from "react-icons/fi";
 
+import ExtraTopicProgress from "@/components/ExtraTopicProgress";
+import type { describeWeek } from "@/utils/weekly";
+
 type Props = {
+  week: ReturnType<typeof describeWeek>;
+  onUpdateActual: (id: string, count: number) => void;
+  courseKeys?: string[];
   grade?: string;
   field?: string;
   topics: TopicProgress[];
   solvedQuestionsByCourse: CourseSolvedQuestions;
   solvedQuestionsByTopic: CourseSolvedQuestions;
-  weeklySelectedTopics?: string[];
   onToggleCompletion: (topicId: string, isCompleted: boolean) => void;
   onUpdateSolvedQuestions: (
     exam: string,
@@ -34,17 +39,24 @@ type Props = {
 };
 
 export default function GeneralProgressTab({
-  grade,
+  courseKeys, grade,
   field,
   topics,
   solvedQuestionsByCourse,
   solvedQuestionsByTopic,
-  weeklySelectedTopics = [],
+  week,
+  onUpdateActual,
   onToggleCompletion,
   onUpdateSolvedQuestions,
   onUpdateTopicSolvedQuestions,
 }: Props) {
-  const studentCurriculum = getCurriculumForStudent(grade, field);
+  const weeklyItems = new Map(week.items.map((item) => [item.id, item]));
+  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
+  const curriculumIds = new Set(
+    Object.values(studentCurriculum).flatMap((courses) =>
+      Object.values(courses).flatMap((items) => items.map((item) => item.id)),
+    ),
+  );
   const examSections = Object.keys(studentCurriculum);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -65,7 +77,11 @@ export default function GeneralProgressTab({
   const activeCurriculum =
     studentCurriculum[activeExam] ?? Object.values(studentCurriculum)[0] ?? {};
   const query = searchTerm.trim().toLowerCase();
+  const extraTopics = week.items.filter(
+    (item) => !curriculumIds.has(item.id) && item.title.toLowerCase().includes(query),
+  );
   const hasSearchMatches =
+    extraTopics.length > 0 ||
     !query ||
     Object.values(activeCurriculum).some((courseTopics) =>
       courseTopics.some((topic) => topic.title.toLowerCase().includes(query)),
@@ -123,7 +139,7 @@ export default function GeneralProgressTab({
                 courseName,
                 topics,
                 grade,
-                field,
+                field, courseKeys,
               );
               const solvedCount = getCourseSolvedCount(
                 solvedQuestionsByCourse,
@@ -131,7 +147,7 @@ export default function GeneralProgressTab({
                 courseName,
                 solvedQuestionsByTopic,
                 grade,
-                field,
+                field, courseKeys,
               );
               const generalSolved = getCourseGeneralSolvedCount(
                 solvedQuestionsByCourse,
@@ -189,18 +205,16 @@ export default function GeneralProgressTab({
                         solvedQuestionsByTopic,
                         topic.id,
                       );
-                      const isInWeeklyPlan = Boolean(
-                        weeklySelectedTopics?.includes(topic.id),
-                      );
+                      const weeklyItem = weeklyItems.get(topic.id);
                       const isWorking =
-                        !isCompleted && (isInWeeklyPlan || topicSolved > 0);
+                        !isCompleted && (weeklyItem || topicSolved > 0);
                       const workingBadgeLabel =
                         topicSolved > 0 ? "Çalışılıyor" : "Planda";
 
                       return (
                         <div
                           key={topic.id}
-                          className={`flex items-start gap-3 p-2.5 rounded-lg transition-all ${
+                          className={`flex flex-wrap items-start gap-3 p-2.5 rounded-lg transition-all ${
                             isCompleted
                               ? "bg-green-50/60 border border-green-100"
                               : isWorking
@@ -255,14 +269,34 @@ export default function GeneralProgressTab({
                               </span>
                             )}
                           </div>
-                          <CourseSolvedQuestionsInput
-                            compact
-                            label="Çözülen soru"
-                            value={topicSolved}
-                            onChange={(count) =>
-                              onUpdateTopicSolvedQuestions(topic.id, count)
-                            }
-                          />
+                          {weeklyItem ? (
+                            <span className="text-xs text-slate-600">
+                              Genel toplam <strong>{topicSolved}</strong>
+                            </span>
+                          ) : (
+                            <CourseSolvedQuestionsInput
+                              compact
+                              label={`${topic.title} genel çözülen soru`}
+                              value={topicSolved}
+                              onChange={(count) =>
+                                onUpdateTopicSolvedQuestions(topic.id, count)
+                              }
+                            />
+                          )}
+                          {weeklyItem && (
+                            <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 text-xs text-slate-700">
+                              <span>Haftalık hedef <strong>{weeklyItem.target}</strong></span>
+                              <label className="flex items-center gap-1">
+                                Bu hafta çözülen
+                                <CourseSolvedQuestionsInput
+                                  compact
+                                  label={`${activeExam} ${courseName} ${topic.title} haftalık çözülen soru`}
+                                  value={weeklyItem.actual}
+                                  onChange={(count) => onUpdateActual(topic.id, count)}
+                                />
+                              </label>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -283,6 +317,9 @@ export default function GeneralProgressTab({
                 </motion.div>
               );
             },
+          )}
+          {extraTopics.length > 0 && (
+            <ExtraTopicProgress items={extraTopics} onUpdateActual={onUpdateActual} />
           )}
         </div>
       )}

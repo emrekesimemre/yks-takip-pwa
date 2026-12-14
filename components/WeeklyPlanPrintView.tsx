@@ -1,12 +1,12 @@
-import {
-  getCourseSolvedCount,
-  getTopicMeta,
-  getTopicSolvedCount,
-} from "@/utils/curriculum";
+import { describeWeek, courseTarget, weekTotals } from "@/utils/weekly";
 import type { CourseSolvedQuestions } from "@/store/useStudentStore";
 
 type Props = {
+  courseKeys?: string[];
+  grade?: string;
+  field?: string;
   studentName: string;
+  weeklyNote?: string;
   weeklySelectedTopics: string[];
   weeklySolvedQuestionsByCourse?: CourseSolvedQuestions;
   weeklySolvedQuestionsByTopic?: CourseSolvedQuestions;
@@ -14,22 +14,21 @@ type Props = {
 };
 
 export default function WeeklyPlanPrintView({
-  studentName,
+  courseKeys, grade, field, studentName,
+  weeklyNote,
   weeklySelectedTopics,
   weeklySolvedQuestionsByCourse = {},
   weeklySolvedQuestionsByTopic = {},
   printVisible = false,
 }: Props) {
-  const uniqueIds = Array.from(new Set(weeklySelectedTopics));
-  const selectedTopics = uniqueIds
-    .map((id) => getTopicMeta(id))
-    .filter(Boolean);
+  const week = describeWeek({ grade, field, courseKeys, weeklySelectedTopics, weeklySolvedQuestionsByCourse, weeklySolvedQuestionsByTopic });
+  const selectedTopics = week.items;
 
   const grouped = selectedTopics.reduce<
     Record<string, NonNullable<(typeof selectedTopics)[number]>[]>
   >((acc, topic) => {
     if (!topic) return acc;
-    const key = `${topic.exam}__${topic.course}`;
+    const key = JSON.stringify([topic.exam, topic.course]);
     if (!acc[key]) acc[key] = [];
     if (!acc[key].some((t) => t.id === topic.id)) {
       acc[key].push(topic);
@@ -37,26 +36,7 @@ export default function WeeklyPlanPrintView({
     return acc;
   }, {});
 
-  const totalQuestions = Object.entries(grouped).reduce(
-    (sum, [key, topics]) => {
-      const [exam, course] = key.split("__");
-      const courseTotal = getCourseSolvedCount(
-        weeklySolvedQuestionsByCourse,
-        exam,
-        course,
-        weeklySolvedQuestionsByTopic,
-      );
-      if (courseTotal > 0) return sum + courseTotal;
-      return (
-        sum +
-        topics.reduce(
-          (s, t) => s + getTopicSolvedCount(weeklySolvedQuestionsByTopic, t.id),
-          0,
-        )
-      );
-    },
-    0,
-  );
+  const totalQuestions = weekTotals(week).target;
 
   return (
     <div className={printVisible ? "hidden print:block" : "hidden"}>
@@ -89,13 +69,8 @@ export default function WeeklyPlanPrintView({
         ) : (
           <div className="space-y-6">
             {Object.entries(grouped).map(([key, groupTopics]) => {
-              const [exam, course] = key.split("__");
-              const courseTotal = getCourseSolvedCount(
-                weeklySolvedQuestionsByCourse,
-                exam,
-                course,
-                weeklySolvedQuestionsByTopic,
-              );
+              const { exam, course } = groupTopics[0];
+              const courseTotal = courseTarget(week, exam, course, weeklySolvedQuestionsByCourse);
 
               return (
                 <div key={key}>
@@ -111,10 +86,7 @@ export default function WeeklyPlanPrintView({
                   </div>
                   <ul className="space-y-2.5">
                     {groupTopics.map((topic, topicIdx) => {
-                      const topicCount = getTopicSolvedCount(
-                        weeklySolvedQuestionsByTopic,
-                        topic.id,
-                      );
+                      const topicCount = topic.target;
                       return (
                         <li
                           key={`${key}__${topic.id}__${topicIdx}`}
@@ -139,6 +111,12 @@ export default function WeeklyPlanPrintView({
           </div>
         )}
 
+        {weeklyNote?.trim() && (
+          <section className="mt-6 break-inside-avoid rounded-lg border border-gray-300 p-4 text-black">
+            <h2 className="font-semibold">Öğretmen Notu</h2>
+            <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{weeklyNote}</p>
+          </section>
+        )}
         <p className="text-xs text-gray-400 mt-10 pt-4 border-t border-gray-200">
           MentorApp — Haftalık Çalışma Programı
         </p>

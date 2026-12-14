@@ -6,7 +6,7 @@ const topicProgressSchema = z.object({
 });
 
 const solvedMapSchema = z
-  .record(z.string().min(1).max(80), z.number().int().min(0).max(100_000))
+  .record(z.string().min(1).max(300), z.number().int().min(0).max(100_000))
   .refine((value) => Object.keys(value).length <= 2000, {
     message: "Soru kaydı limiti aşıldı.",
   });
@@ -27,7 +27,7 @@ const mockExamTopicSchema = z.object({
   correctCount: z.number().int().min(0).max(100).optional(),
   wrongCount: z.number().int().min(0).max(100).optional(),
   emptyCount: z.number().int().min(0).max(100).optional(),
-  matchedTopicId: z.string().max(150).optional(),
+  matchedTopicId: z.string().max(300).optional(),
   matchedTopicTitle: z.string().max(200).optional(),
 });
 
@@ -37,9 +37,9 @@ const mockExamWrongTopicSchema = z.object({
   topicName: z.string().min(1).max(200),
   questionCount: z.number().int().min(0).max(100).optional(),
   correctCount: z.number().int().min(0).max(100).optional(),
-  wrongCount: z.number().int().min(0).max(100).optional(),
+  wrongCount: z.number().int().min(0).max(100).default(0),
   emptyCount: z.number().int().min(0).max(100).optional(),
-  matchedTopicId: z.string().max(150).optional(),
+  matchedTopicId: z.string().max(300).optional(),
   matchedTopicTitle: z.string().max(200).optional(),
 });
 
@@ -71,9 +71,38 @@ export const createStudentSchema = z.object({
   notes: z.string().trim().max(1000).optional().default(""),
 });
 
+const deleteConfirmation = z.object({
+  permanent: z.literal(true),
+  progressVersion: z.number().int().nonnegative(),
+}).strict();
+
+export const deleteStudentSchema = z.union([
+  deleteConfirmation.extend({ archivedAt: z.string().datetime() }),
+  deleteConfirmation.extend({ confirmedName: z.string().trim().min(1).max(80) }),
+]);
+
+const isoDay = z.string().date();
 export const patchStudentSchema = z.object({
+  archive: z.boolean().optional(),
+  // Reject obsolete actions even when an old client also sends editable fields.
+  undo: z.never().optional(),
+  reportComment: z.string().trim().max(1500).optional(),
+  reportDays: z.union([z.literal(0), z.literal(1), z.literal(7), z.literal(30), z.literal(90)]).optional(),
+  deadline: z.union([isoDay, z.literal("")]).optional(),
+  courseKeys: z.array(z.string().min(1).max(150)).max(100).optional(),
+  meetings: z.array(z.object({
+    id: z.string().uuid(), date: isoDay,
+    kind: z.enum(["Öğrenci", "Veli"]), note: z.string().trim().min(1).max(3000),
+  })).max(1000).optional(),
+  schoolYear: z.never().optional(),
+  newYear: z.never().optional(),
+  progressVersion: z.number().int().nonnegative().optional(),
+  archiveWeek: z.boolean().optional(),
+  customSubjects: z.array(z.string().trim().min(1).max(60)).max(100).optional(),
+  weeklyActualByTopic: solvedMapSchema.optional(),
+  weeklyNote: z.string().trim().max(500).optional(),
   topics: z.array(topicProgressSchema).max(2000).optional(),
-  weeklySelectedTopics: z.array(z.string().min(1).max(150)).max(500).optional(),
+  weeklySelectedTopics: z.array(z.string().min(1).max(300)).max(500).optional(),
   solvedQuestionsByCourse: solvedMapSchema.optional(),
   solvedQuestionsByTopic: solvedMapSchema.optional(),
   weeklySolvedQuestionsByCourse: solvedMapSchema.optional(),
@@ -86,7 +115,7 @@ export const patchStudentSchema = z.object({
   target: z.string().trim().max(80).optional(),
   parentEmail: z.unknown().optional(),
   parentPhone: z.string().trim().max(25).optional(),
-  reportToken: z.string().trim().max(60).optional(),
+  renewReportLink: z.literal(true).optional(),
   notes: z.string().trim().max(1000).optional(),
 });
 
@@ -110,6 +139,11 @@ export function sanitizeMapKeys(
 
 export function studentPatchToUpdate(body: StudentPatchInput) {
   const updateFields: Record<string, unknown> = {};
+  for (const key of ["reportComment", "deadline", "courseKeys", "meetings", "weeklyNote"] as const) {
+    if (body[key] !== undefined) updateFields[key] = body[key];
+  }
+  if (body.customSubjects !== undefined) updateFields.customSubjects = body.customSubjects;
+  if (body.weeklyActualByTopic !== undefined) updateFields.weeklyActualByTopic = sanitizeMapKeys(body.weeklyActualByTopic);
   if (body.topics !== undefined) updateFields.topics = body.topics;
   if (body.weeklySelectedTopics !== undefined) {
     updateFields.weeklySelectedTopics = body.weeklySelectedTopics;
@@ -141,7 +175,7 @@ export function studentPatchToUpdate(body: StudentPatchInput) {
   if (body.field !== undefined) updateFields.field = body.field;
   if (body.target !== undefined) updateFields.target = body.target;
   if (body.parentPhone !== undefined) updateFields.parentPhone = body.parentPhone;
-  if (body.reportToken !== undefined) updateFields.reportToken = body.reportToken;
+  if (body.renewReportLink) updateFields.reportToken = crypto.randomUUID();
   if (body.notes !== undefined) updateFields.notes = body.notes;
   return updateFields;
 }

@@ -1,16 +1,17 @@
 "use client";
 
+import { todayTR } from "@/utils/academic";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type {
   CourseSolvedQuestions,
   TopicProgress,
 } from "@/store/useStudentStore";
 import {
-  getCourseSolvedCount,
   getIncompleteTopics,
-  getTopicMeta,
   getTopicSolvedCount,
 } from "@/utils/curriculum";
+import { courseTarget, describeWeek, weekTotals, weeklyKey } from "@/utils/weekly";
 import { getPacingWarnings } from "@/utils/pacing";
 import PacingAlert from "@/components/PacingAlert";
 import CourseSolvedQuestionsInput from "@/components/CourseSolvedQuestionsInput";
@@ -21,6 +22,10 @@ import {
 } from "react-icons/fi";
 
 type Props = {
+  weeklyNote?: string;
+  onSaveNote: (note: string) => void;
+  deadline?: string;
+  courseKeys?: string[];
   grade?: string;
   field?: string;
   topics: TopicProgress[];
@@ -28,18 +33,14 @@ type Props = {
   weeklySolvedQuestionsByCourse: CourseSolvedQuestions;
   weeklySolvedQuestionsByTopic: CourseSolvedQuestions;
   onToggleWeeklySelection: (topicId: string, selected: boolean) => void;
-  onUpdateWeeklySolvedQuestions?: (
-    exam: string,
-    course: string,
-    count: number,
-  ) => void;
   onUpdateWeeklyTopicSolvedQuestions: (topicId: string, count: number) => void;
   onPrint: () => void;
   onResetWeeklyPlan: () => void;
 };
 
 export default function WeeklyPlanTab({
-  grade,
+  weeklyNote = "", onSaveNote,
+  deadline, courseKeys, grade,
   field,
   topics,
   weeklySelectedTopics,
@@ -50,17 +51,38 @@ export default function WeeklyPlanTab({
   onPrint,
   onResetWeeklyPlan,
 }: Props) {
-  const incompleteTopics = getIncompleteTopics(topics, grade, field);
+  const [draft, setDraft] = useState<string | null>(null);
+  const note = draft ?? weeklyNote;
+  const dirty = note.trim() !== weeklyNote;
+  const empty = !weeklySelectedTopics.length && !note.trim();
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const incompleteTopics = getIncompleteTopics(topics, grade, field, courseKeys);
   const warnings = getPacingWarnings(
     topics,
     weeklySelectedTopics,
     undefined,
-    undefined,
-    grade,
-    field,
+    deadline ? new Date(deadline + "T23:59:59+03:00") : undefined,
+    grade, field, courseKeys,
   );
 
-  const grouped = incompleteTopics.reduce<
+  const week = describeWeek({
+    grade, field, courseKeys, weeklySelectedTopics, weeklySolvedQuestionsByCourse,
+    weeklySolvedQuestionsByTopic,
+  });
+  const totals = weekTotals(week);
+  const available = new Set(incompleteTopics.map(t => t.id));
+  const visible = [...week.items.filter(t => !available.has(t.id)), ...incompleteTopics];
+  const grouped = visible.reduce<
     Record<string, typeof incompleteTopics>
   >((acc, topic) => {
     const key = `${topic.exam} - ${topic.course}`;
@@ -77,8 +99,7 @@ export default function WeeklyPlanTab({
             Bu Haftanın Planı
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Sadece bitmemiş konulardan seçim yapın. Seçilen konular haftalık
-            programa eklenir.
+            Konuyu seçip soru hedefini girin. Çözülen soru sayısını İlerleme sekmesine girin.
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -86,13 +107,9 @@ export default function WeeklyPlanTab({
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             onClick={onResetWeeklyPlan}
-            disabled={
-              weeklySelectedTopics.length === 0 &&
-              Object.keys(weeklySolvedQuestionsByCourse).length === 0 &&
-              Object.keys(weeklySolvedQuestionsByTopic).length === 0
-            }
+            disabled={empty}
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-slate-700 text-sm font-semibold rounded-xl hover:bg-red-50 hover:text-red-600 border border-slate-200 hover:border-red-200 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
-            title="Bu haftanın seçimlerini ve soru sayılarını sıfırla"
+            title="Mevcut planı kaydet ve haftayı sıfırla"
           >
             <FiRotateCcw />
             Haftayı Sıfırla
@@ -101,7 +118,7 @@ export default function WeeklyPlanTab({
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             onClick={onPrint}
-            disabled={weeklySelectedTopics.length === 0}
+            disabled={empty}
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-xl hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
           >
             <FiPrinter />
@@ -110,10 +127,22 @@ export default function WeeklyPlanTab({
         </div>
       </div>
 
+      <section className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <strong className="text-sm text-indigo-950">Bu hafta · {week.items.length} konu</strong>
+          <span className="text-sm font-semibold text-indigo-800">
+            Toplam hedef · {totals.target} soru
+          </span>
+        </div>
+      </section>
+      {deadline && <p className="text-sm font-semibold text-indigo-800">
+        Konu bitirme hedefi · {deadline.split("-").reverse().join(".")}
+        {deadline < todayTR() && " · Hedef tarihi geçti"}
+      </p>}
       <PacingAlert warnings={warnings} />
 
 
-      {incompleteTopics.length === 0 ? (
+      {visible.length === 0 ? (
         <div className="text-center py-16 rounded-xl bg-gradient-to-br from-green-50 to-emerald-50 border border-green-100">
           <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-green-100 flex items-center justify-center">
             <FiCheckCircle className="text-3xl text-green-600" />
@@ -129,14 +158,7 @@ export default function WeeklyPlanTab({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {Object.entries(grouped).map(([group, groupTopics]) => {
             const { exam, course } = groupTopics[0];
-            const weeklySolved = getCourseSolvedCount(
-              weeklySolvedQuestionsByCourse,
-              exam,
-              course,
-              weeklySolvedQuestionsByTopic,
-              grade,
-              field,
-            );
+            const weeklySolved = courseTarget(week, exam, course, weeklySolvedQuestionsByCourse);
 
             return (
               <div
@@ -159,12 +181,12 @@ export default function WeeklyPlanTab({
                     const isSelected = weeklySelectedTopics.includes(topic.id);
                     const topicWeeklySolved = getTopicSolvedCount(
                       weeklySolvedQuestionsByTopic,
-                      topic.id,
+                      weeklyKey(topic.id),
                     );
                     return (
                       <div
                         key={topic.id}
-                        className={`flex items-start gap-3 p-2.5 rounded-lg transition-all ${
+                        className={`flex flex-wrap items-start gap-3 p-2.5 rounded-lg transition-all ${
                           isSelected
                             ? "bg-blue-50 ring-1 ring-blue-200 border border-blue-100"
                             : "hover:bg-white border border-transparent"
@@ -186,14 +208,15 @@ export default function WeeklyPlanTab({
                         <span className="flex-1 min-w-0 text-sm text-slate-700 leading-snug">
                           {topic.title}
                         </span>
-                        <CourseSolvedQuestionsInput
-                          compact
-                          label="Bu hafta çözülecek soru"
-                          value={topicWeeklySolved}
-                          onChange={(count) =>
-                            onUpdateWeeklyTopicSolvedQuestions(topic.id, count)
-                          }
-                        />
+                        {isSelected && (
+                          <div className="flex w-full justify-end gap-3 text-xs text-slate-600">
+                            <label className="flex items-center gap-1">Hedef
+                              <CourseSolvedQuestionsInput compact label={`${topic.title} hedef`}
+                                value={topicWeeklySolved}
+                                onChange={count => onUpdateWeeklyTopicSolvedQuestions(topic.id, count)} />
+                            </label>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -218,7 +241,7 @@ export default function WeeklyPlanTab({
           </h3>
           <div className="flex flex-wrap gap-2">
             {Array.from(new Set(weeklySelectedTopics)).map((id) => {
-              const meta = getTopicMeta(id);
+              const meta = week.items.find(item => item.id === id);
               if (!meta) return null;
               return (
                 <span
@@ -239,6 +262,31 @@ export default function WeeklyPlanTab({
           </div>
         </motion.div>
       )}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="weekly-note" className="text-sm font-semibold text-slate-800">
+            Öğretmen Notu <span className="font-normal text-slate-500">(isteğe bağlı)</span>
+          </label>
+          <span className="text-xs text-slate-500">{note.length}/500</span>
+        </div>
+        <textarea
+          id="weekly-note"
+          aria-describedby="weekly-note-help"
+          rows={3}
+          maxLength={500}
+          className="mt-2 block w-full resize-y rounded-xl border border-slate-200 p-3 text-sm text-slate-800 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+          placeholder="Bu hafta paragraf sorularında süre tutmayı unutma."
+          value={note}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => {
+            if (dirty) onSaveNote(note.trim());
+            setDraft(null);
+          }}
+        />
+        <p id="weekly-note-help" className="mt-2 text-xs text-slate-500">
+          Alandan çıkınca kaydedilir. Öğrencinin PDF çıktısında görünür ve haftayı sıfırladığınızda silinir.
+        </p>
+      </section>
     </div>
   );
 }

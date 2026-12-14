@@ -1,12 +1,17 @@
 "use client";
 
+import { showFormError } from "@/utils/form-toast";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ConfirmProvider";
+import { examError } from "@/utils/exam-checks";
+import { todayTR } from "@/utils/academic";
 import AnimatedModal from "@/components/ui/AnimatedModal";
 import {
   denemeCoursesByType,
   getDenemeExamTypesForStudent,
 } from "@/data/denemeCourses";
 import {
-  allCurriculums,
+
   getCurriculumForStudent,
   type Course,
 } from "@/data/subjects";
@@ -14,7 +19,7 @@ import type {
   MockExam,
   MockExamCourseResult,
   MockExamTopicResult,
-  MockExamWrongTopic,
+
 } from "@/store/useStudentStore";
 import {
   calculateCourseNet,
@@ -26,7 +31,6 @@ import {
 import { findCurriculumMatch } from "@/utils/topicMatcher";
 import { useMemo, useState } from "react";
 import {
-  FiAlertCircle,
   FiCheck,
   FiLayers,
   FiList,
@@ -39,8 +43,9 @@ type Props = {
   isOpen: boolean;
   grade?: string;
   field?: string;
+  courseKeys?: string[];
   onClose: () => void;
-  onSave: (exam: MockExam) => void;
+  onSave: (exam: MockExam) => Promise<boolean>;
   exam?: MockExam | null;
 };
 
@@ -48,8 +53,9 @@ type FormProps = {
   exam?: MockExam | null;
   grade?: string;
   field?: string;
+  courseKeys?: string[];
   onClose: () => void;
-  onSave: (exam: MockExam) => void;
+  onSave: (exam: MockExam) => Promise<boolean>;
 };
 
 function normalizeText(text: string): string {
@@ -69,7 +75,7 @@ function normalizeText(text: string): string {
 function getSuggestedTopicsForCourse(
   courseName: string,
   grade?: string,
-  field?: string,
+  field?: string, courseKeys?: string[], type?: string,
 ): string[] {
   if (!courseName) return [];
   const target = normalizeText(courseName);
@@ -95,10 +101,8 @@ function getSuggestedTopicsForCourse(
     }
   };
 
-  scan(getCurriculumForStudent(grade, field));
-  if (titles.size === 0) {
-    scan(allCurriculums as Record<string, Course>);
-  }
+  const curriculum=getCurriculumForStudent(grade,field,courseKeys);
+  scan(type && ["TYT","AYT","YDT"].includes(type) ? {[type]:curriculum[type]??{}} : curriculum);
 
   return Array.from(titles);
 }
@@ -135,19 +139,20 @@ function getInitialFormState(exam?: MockExam | null, defaultType = "TYT") {
 
   return {
     name: "",
-    date: new Date().toISOString().slice(0, 10),
+    date: todayTR(),
     type: defaultType,
     courses: createEmptyCourseResults(defaultType),
     topics: [] as MockExamTopicResult[],
   };
 }
 
-function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
+function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormProps) {
   const isEditing = exam != null;
   const availableTypes = getDenemeExamTypesForStudent(grade, field);
   const defaultType = availableTypes[0]?.type ?? "TYT";
   const initial = getInitialFormState(exam, defaultType);
 
+  const ask = useConfirm();
   const [activeTab, setActiveTab] = useState<"scores" | "topics">("scores");
   const [name, setName] = useState(initial.name);
   const [date, setDate] = useState(initial.date);
@@ -156,9 +161,8 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
     initial.courses,
   );
   const [topics, setTopics] = useState<MockExamTopicResult[]>(initial.topics);
-  const [validationError, setValidationError] = useState<string | null>(null);
 
-  const courseDefs = denemeCoursesByType[type] || [];
+  const courseDefs = useMemo(() => denemeCoursesByType[type] ?? [], [type]);
 
   // Konu ekleme için ders seçenekleri (Mevcut deneme dersleri + Geometri)
   const topicCourseOptions = useMemo(() => {
@@ -183,14 +187,17 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
   const [newCorrect, setNewCorrect] = useState<number>(0);
   const [newWrong, setNewWrong] = useState<number>(1);
   const [newEmpty, setNewEmpty] = useState<number>(0);
-  const [topicError, setTopicError] = useState<string | null>(null);
 
   // Seçili derse ait müfredat konu önerileri
   const suggestedTopics = useMemo(() => {
-    return getSuggestedTopicsForCourse(selectedTopicCourse, grade, field);
-  }, [selectedTopicCourse, grade, field]);
+    return getSuggestedTopicsForCourse(selectedTopicCourse, grade, field, courseKeys, type);
+  }, [selectedTopicCourse, grade, field, courseKeys, type]);
 
-  const handleTypeChange = (newType: string) => {
+  const handleTypeChange = async (newType: string) => {
+    if (newType === type) return;
+    if ((topics.length || courses.some(c => c.correct + c.wrong + c.empty > 0)) &&
+      !(await ask("Tür değişince girilen ders sonuçları ve konu analizi temizlenecek. Devam edilsin mi?", "Türü değiştir", true))) return;
+    setTopics([]);
     setType(newType);
     setCourses(createEmptyCourseResults(newType));
     const nextDefs = denemeCoursesByType[newType] || [];
@@ -204,37 +211,31 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
     fieldKey: keyof MockExamCourseResult,
     value: number,
   ) => {
-    setValidationError(null);
     const def = courseDefs.find((d) => d.key === courseKey);
+    const current = courses.find((course) => course.courseKey === courseKey);
+    if (!current) return;
+    const updated = { ...current, [fieldKey]: Math.max(0, value) };
     const maxQ = def?.maxQuestions ?? 999;
-
-    setCourses((prev) =>
-      prev.map((c) => {
-        if (c.courseKey !== courseKey) return c;
-        const updated = { ...c, [fieldKey]: Math.max(0, value) };
-        const total = updated.correct + updated.wrong + updated.empty;
-        if (total > maxQ) {
-          setValidationError(
-            `${def?.name ?? courseKey}: Doğru + Yanlış + Boş toplamı maksimum soru sayısını (${maxQ}) aşamaz.`,
-          );
-          return c;
-        }
-        return updated;
-      }),
-    );
+    if (updated.correct + updated.wrong + updated.empty > maxQ) {
+      toast.error(
+        `${def?.name ?? courseKey} için doğru, yanlış ve boş toplamı ${maxQ} soruyu aşamaz.`,
+        { id: "exam-limit" },
+      );
+      return;
+    }
+    setCourses((prev) => prev.map((c) => c.courseKey === courseKey ? updated : c));
   };
 
   const handleAddTopic = () => {
-    setTopicError(null);
     const trimmedTitle = newTopicName.trim();
     if (!trimmedTitle) {
-      setTopicError("Lütfen bir konu adı girin veya listeden seçin.");
+      toast.error("Lütfen bir konu adı girin veya listeden seçin.");
       return;
     }
 
     const totalQuestions = newCorrect + newWrong + newEmpty;
     if (totalQuestions <= 0) {
-      setTopicError("En az 1 soru (doğru, yanlış veya boş) girmelisiniz.");
+      toast.error("En az 1 soru (doğru, yanlış veya boş) girmelisiniz.");
       return;
     }
 
@@ -242,7 +243,7 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
       trimmedTitle,
       selectedTopicCourse,
       grade,
-      field,
+      field, type, courseKeys,
     );
 
     const matchedTopicId = match
@@ -277,15 +278,16 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
     setTopics((prev) => prev.filter((_, idx) => idx !== indexToRemove));
   };
 
-  const handleClearAllTopics = () => {
-    if (window.confirm("Eklenen tüm konuları silmek istediğinize emin misiniz?")) {
+  const handleClearAllTopics = async () => {
+    if (await ask("Eklenen tüm konuları silmek istediğinize emin misiniz?", "Tümünü sil", true)) {
       setTopics([]);
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [saving, setSaving] = useState(false);
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (saving || !name.trim()) return;
 
     const overLimit = courses.find((c) => {
       const def = courseDefs.find((d) => d.key === c.courseKey);
@@ -293,7 +295,7 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
     });
     if (overLimit) {
       const def = courseDefs.find((d) => d.key === overLimit.courseKey);
-      setValidationError(
+      toast.error(
         `${def?.name ?? overLimit.courseKey}: Doğru + Yanlış + Boş toplamı maksimum soru sayısını (${def?.maxQuestions}) aşamaz.`,
       );
       return;
@@ -304,40 +306,33 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
     );
 
     if (filledCourses.length === 0 && topics.length === 0) {
-      setValidationError(
+      toast.error(
         "Lütfen en az bir ders neti veya en az bir konu analizi girin.",
       );
       return;
     }
 
-    const wrongTopics: MockExamWrongTopic[] = topics
-      .filter((t) => (t.wrongCount ?? 0) > 0 || (t.emptyCount ?? 0) > 0)
-      .map((t) => ({
-        courseKey: t.courseKey,
-        courseName: t.courseName,
-        topicName: t.topicName,
-        questionCount: t.questionCount,
-        correctCount: t.correctCount,
-        wrongCount: t.wrongCount ?? 0,
-        emptyCount: t.emptyCount ?? 0,
-        matchedTopicId: t.matchedTopicId,
-        matchedTopicTitle: t.matchedTopicTitle,
-      }));
-
-    onSave({
+    const issue=examError({id:exam?.id??"",name,date,type,courses:filledCourses,topics});
+    if(issue){toast.error(issue);return;}
+    setSaving(true);
+    const saved = await onSave({
       id: exam?.id ?? crypto.randomUUID(),
       name: name.trim(),
       date,
       type,
       courses: filledCourses,
       topics: topics.length > 0 ? topics : undefined,
-      wrongTopics: wrongTopics.length > 0 ? wrongTopics : undefined,
+
     });
 
-    onClose();
+    setSaving(false);
+    if (saved) {
+      toast.success(exam ? "Deneme güncellendi." : "Deneme kaydedildi.");
+      onClose();
+    }
   };
 
-  const previewNet = calculateExamTotalNet({ id: "", name, date, type, courses });
+  const previewNet = calculateExamTotalNet({ id: "", name, date, type, courses, topics });
 
   return (
     <>
@@ -394,7 +389,7 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="overflow-y-auto flex-1 p-6 space-y-5">
+      <form onInvalidCapture={showFormError} onSubmit={handleSubmit} className="overflow-y-auto flex-1 p-6 space-y-5">
         {/* Ortak Temel Bilgiler: Ad ve Tarih */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="sm:col-span-2">
@@ -671,12 +666,6 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
                 </button>
               </div>
 
-              {topicError && (
-                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium flex items-center gap-1.5">
-                  <FiAlertCircle className="shrink-0 text-sm" />
-                  <span>{topicError}</span>
-                </div>
-              )}
             </div>
 
             {/* Eklenen Konular Listesi */}
@@ -784,11 +773,6 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
           </div>
         )}
 
-        {validationError && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 font-medium">
-            {validationError}
-          </div>
-        )}
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
           <div className="flex items-center gap-3 text-sm text-slate-500">
@@ -808,8 +792,8 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
             <button type="button" onClick={onClose} className="btn-secondary">
               İptal
             </button>
-            <button type="submit" className="btn-primary">
-              {isEditing ? "Güncelle" : "Kaydet"}
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? "Kaydediliyor…" : isEditing ? "Güncelle" : "Kaydet"}
             </button>
           </div>
         </div>
@@ -821,7 +805,7 @@ function MockExamForm({ exam, grade, field, onClose, onSave }: FormProps) {
 export default function AddMockExamModal({
   isOpen,
   grade,
-  field,
+  field, courseKeys,
   onClose,
   onSave,
   exam,
@@ -837,7 +821,7 @@ export default function AddMockExamModal({
           key={exam?.id ?? "new"}
           exam={exam}
           grade={grade}
-          field={field}
+          field={field} courseKeys={courseKeys}
           onClose={onClose}
           onSave={onSave}
         />

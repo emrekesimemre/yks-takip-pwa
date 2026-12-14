@@ -4,7 +4,7 @@ import { isTopicCompleted } from "@/utils/curriculum";
 
 /** YKS / Okul hazırlık dönemindeki hedef tarihi:
  * 9, 10 ve 11. sınıflar için bir sonraki 15 Haziran (okul kapanışı).
- * 12 ve mezun (YKS) için bir sonraki 31 Mart (konuları bitirme hedefi).
+ * 12 ve mezun (YKS) için 31 Mart, ardından 15 Haziran’a kadar telafi dönemi.
  */
 export function getPacingTargetDate(from: Date = new Date(), grade?: string): Date {
   const year = from.getFullYear();
@@ -20,6 +20,8 @@ export function getPacingTargetDate(from: Date = new Date(), grade?: string): Da
   if (from.getTime() <= marchEnd.getTime()) {
     return marchEnd;
   }
+  const catchUpEnd = new Date(year, 5, 15, 23, 59, 59, 999);
+  if (from <= catchUpEnd) return catchUpEnd;
   return new Date(year + 1, 2, 31, 23, 59, 59, 999);
 }
 
@@ -67,11 +69,12 @@ export function getPacingWarnings(
   targetDate?: Date,
   grade?: string,
   field?: string,
+  courseKeys?: string[],
 ): PacingWarning[] {
   const effectiveTargetDate = targetDate ?? getPacingTargetDate(from, grade);
   const weeksRemaining = getWeeksRemaining(from, effectiveTargetDate);
   const warnings: PacingWarning[] = [];
-  const studentCurriculum = getCurriculumForStudent(grade, field);
+  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
 
   Object.entries(studentCurriculum).forEach(([exam, courses]) => {
     Object.entries(courses).forEach(([course, courseTopics]) => {
@@ -84,7 +87,7 @@ export function getPacingWarnings(
         incomplete.length,
         weeksRemaining,
       );
-      const courseTopicIds = new Set(courseTopics.map((t) => t.id));
+      const courseTopicIds = new Set(incomplete.map((t) => t.id));
       const selectedThisWeek = weeklySelectedTopics.filter((id) =>
         courseTopicIds.has(id),
       ).length;

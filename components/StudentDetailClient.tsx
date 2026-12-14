@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   useStudentStore,
-  type CourseSolvedQuestions,
-  type TopicProgress,
+  type Student,
   type MockExam,
   type SchoolExamEntry,
 } from "@/store/useStudentStore";
@@ -25,11 +24,11 @@ import PageTransition from "@/components/ui/PageTransition";
 import {
   getOverallProgress,
   getCourseKey,
-  getStudentTopics,
 } from "@/utils/curriculum";
 import { normalizeSolvedQuestions, normalizeTopics } from "@/utils/student";
 import {
   FiArrowLeft,
+  FiArchive,
   FiTrash2,
   FiEdit2,
   FiTrendingUp,
@@ -39,64 +38,15 @@ import {
   FiFileText,
 } from "react-icons/fi";
 
+import { describeWeek, topicTotalUpdate, weeklyAnswerUpdate, weeklyKey } from "@/utils/weekly";
+import StudentTools from "@/components/StudentTools";
+import { changeStudent, deleteStudent, saveProgress, waitForSaves, type ProgressUpdate } from "@/utils/student-saves";
+
 type MainTab = "progress" | "weekly" | "exams" | "school";
 
-type PersistPayload = {
-  topics?: TopicProgress[];
-  weeklySelectedTopics?: string[];
-  solvedQuestionsByCourse?: CourseSolvedQuestions;
-  solvedQuestionsByTopic?: CourseSolvedQuestions;
-  weeklySolvedQuestionsByCourse?: CourseSolvedQuestions;
-  weeklySolvedQuestionsByTopic?: CourseSolvedQuestions;
-  mockExams?: MockExam[];
-  schoolGrades?: SchoolExamEntry[];
-};
-
-function mergePersistedFields(
-  updates: PersistPayload,
-  data: PersistPayload,
-): PersistPayload {
-  const merged: PersistPayload = {};
-  if (updates.topics !== undefined) {
-    merged.topics = normalizeTopics(data.topics ?? updates.topics);
-  }
-  if (updates.weeklySelectedTopics !== undefined) {
-    merged.weeklySelectedTopics =
-      data.weeklySelectedTopics ?? updates.weeklySelectedTopics;
-  }
-  if (updates.solvedQuestionsByCourse !== undefined) {
-    merged.solvedQuestionsByCourse = normalizeSolvedQuestions(
-      data.solvedQuestionsByCourse ?? updates.solvedQuestionsByCourse,
-    );
-  }
-  if (updates.solvedQuestionsByTopic !== undefined) {
-    merged.solvedQuestionsByTopic = normalizeSolvedQuestions(
-      data.solvedQuestionsByTopic ?? updates.solvedQuestionsByTopic,
-    );
-  }
-  if (updates.weeklySolvedQuestionsByCourse !== undefined) {
-    merged.weeklySolvedQuestionsByCourse = normalizeSolvedQuestions(
-      data.weeklySolvedQuestionsByCourse ??
-        updates.weeklySolvedQuestionsByCourse,
-    );
-  }
-  if (updates.weeklySolvedQuestionsByTopic !== undefined) {
-    merged.weeklySolvedQuestionsByTopic = normalizeSolvedQuestions(
-      data.weeklySolvedQuestionsByTopic ?? updates.weeklySolvedQuestionsByTopic,
-    );
-  }
-  if (updates.mockExams !== undefined) {
-    merged.mockExams = data.mockExams ?? updates.mockExams;
-  }
-  if (updates.schoolGrades !== undefined) {
-    merged.schoolGrades = data.schoolGrades ?? updates.schoolGrades;
-  }
-  return merged;
-}
-
 const tabs: { id: MainTab; label: string; icon: typeof FiBook }[] = [
-  { id: "progress", label: "Genel İlerleme", icon: FiBook },
   { id: "weekly", label: "Haftalık Plan", icon: FiCalendar },
+  { id: "progress", label: "Genel İlerleme", icon: FiBook },
   { id: "exams", label: "Deneme Analizi", icon: FiBarChart2 },
   { id: "school", label: "Okul Notları", icon: FiBook },
 ];
@@ -109,20 +59,22 @@ export default function StudentDetailClient({
   const {
     currentStudent,
     setCurrentStudent,
-    updateCurrentStudent,
-    setEditingStudent,
-    removeStudent,
+      setEditingStudent,
   } = useStudentStore();
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<MainTab>("progress");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [activeTab, setActiveTab] = useState<MainTab>("weekly");
   const [isSaving, setIsSaving] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
+  const [confirmedName, setConfirmedName] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showDevelopmentReport, setShowDevelopmentReport] = useState(false);
   const [isPrintingWeekly, setIsPrintingWeekly] = useState(false);
   const saveVersionRef = useRef(0);
+  const [saveResult, setSaveResult] = useState<"saved" | "error" | null>(null);
 
   useEffect(() => {
     const resetWeeklyPrint = () => setIsPrintingWeekly(false);
@@ -135,12 +87,21 @@ export default function StudentDetailClient({
 
     const fetchStudentDetail = async () => {
       setIsLoading(true);
+      setLoadFailed(false);
+      setSaveResult(null);
+      saveVersionRef.current++;
+      setIsSaving(false);
       try {
+        await waitForSaves(studentId);
+        if (controller.signal.aborted) return;
         const res = await fetch(`/api/students/${studentId}`, {
+          cache: "no-store",
           signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
         if (!res.ok) {
           if (res.status !== 404) {
+            setLoadFailed(true);
             toast.error("Öğrenci bilgileri yüklenemedi.");
           }
           setCurrentStudent(null);
@@ -148,6 +109,7 @@ export default function StudentDetailClient({
         }
 
         const data = await res.json();
+        if (controller.signal.aborted) return;
         setCurrentStudent({
           ...data,
           notes: data.notes ?? "",
@@ -170,6 +132,7 @@ export default function StudentDetailClient({
         });
       } catch (error) {
         if (controller.signal.aborted) return;
+        setLoadFailed(true);
         console.error("Öğrenci detayı çekilemedi:", error);
         toast.error("Öğrenci bilgileri yüklenemedi.");
         setCurrentStudent(null);
@@ -188,60 +151,17 @@ export default function StudentDetailClient({
   }, [studentId, setCurrentStudent]);
 
   const persistUpdate = useCallback(
-    async (updates: PersistPayload) => {
-      const previous = useStudentStore.getState().currentStudent;
-      if (!previous) return false;
-
-      updateCurrentStudent(updates);
+    async (updates: ProgressUpdate, archiveWeek = false) => {
       const version = ++saveVersionRef.current;
       setIsSaving(true);
-
-      const rollback = () => {
-        if (version === saveVersionRef.current) {
-          setCurrentStudent(previous);
-        }
-      };
-
-      try {
-        const res = await fetch(`/api/students/${studentId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(updates),
-        });
-
-        if (!res.ok) {
-          rollback();
-          if (version === saveVersionRef.current) {
-            const body = (await res.json().catch(() => null)) as {
-              error?: string;
-            } | null;
-            toast.error(
-              body?.error ||
-                "Değişiklikler kaydedilemedi. Lütfen tekrar deneyin.",
-            );
-          }
-          return false;
-        }
-
-        if (version !== saveVersionRef.current) return true;
-
-        const data = await res.json();
-        updateCurrentStudent(mergePersistedFields(updates, data));
-        return true;
-      } catch (error) {
-        console.error("Güncelleme başarısız:", error);
-        rollback();
-        if (version === saveVersionRef.current) {
-          toast.error("Değişiklikler kaydedilemedi. Lütfen tekrar deneyin.");
-        }
-        return false;
-      } finally {
-        if (version === saveVersionRef.current) {
-          setIsSaving(false);
-        }
+      const saved = await saveProgress(studentId, updates, archiveWeek);
+      if (version === saveVersionRef.current) {
+        setIsSaving(false);
+        setSaveResult(saved ? "saved" : "error");
       }
+      return saved;
     },
-    [studentId, updateCurrentStudent, setCurrentStudent],
+    [studentId],
   );
 
   const handleToggleCompletion = useCallback(
@@ -279,8 +199,8 @@ export default function StudentDetailClient({
   );
 
   const handleSaveSchoolGrades = useCallback(
-    (grades: SchoolExamEntry[]) => {
-      void persistUpdate({ schoolGrades: grades });
+    (grades: SchoolExamEntry[], customSubjects?: string[]) => {
+      void persistUpdate({ schoolGrades: grades, ...(customSubjects && { customSubjects }) });
     },
     [persistUpdate],
   );
@@ -296,7 +216,9 @@ export default function StudentDetailClient({
       if (newTopics.length === 0) return;
 
       const updated = [...current, ...newTopics];
-      void persistUpdate({ weeklySelectedTopics: updated });
+      void persistUpdate({ weeklySelectedTopics: updated }).then(saved => {
+        if (saved) toast.success(`${newTopics.length} konu haftalık plana eklendi.`);
+      });
     },
     [persistUpdate],
   );
@@ -322,12 +244,7 @@ export default function StudentDetailClient({
       const student = useStudentStore.getState().currentStudent;
       if (!student) return;
 
-      const updated = {
-        ...(student.solvedQuestionsByTopic ?? {}),
-        [topicId]: count,
-      };
-
-      void persistUpdate({ solvedQuestionsByTopic: updated });
+      void persistUpdate(topicTotalUpdate(student, topicId, count));
     },
     [persistUpdate],
   );
@@ -339,7 +256,7 @@ export default function StudentDetailClient({
 
       const updated = {
         ...(student.weeklySolvedQuestionsByTopic ?? {}),
-        [topicId]: count,
+        [weeklyKey(topicId)]: count,
       };
 
       void persistUpdate({ weeklySolvedQuestionsByTopic: updated });
@@ -347,29 +264,16 @@ export default function StudentDetailClient({
     [persistUpdate],
   );
 
-  const handleUpdateWeeklySolvedQuestions = useCallback(
-    (exam: string, course: string, count: number) => {
-      const student = useStudentStore.getState().currentStudent;
-      if (!student) return;
-
-      const key = getCourseKey(exam, course);
-      const updated = {
-        ...(student.weeklySolvedQuestionsByCourse ?? {}),
-        [key]: count,
-      };
-
-      void persistUpdate({ weeklySolvedQuestionsByCourse: updated });
-    },
-    [persistUpdate],
-  );
-
   const handleAddMockExam = useCallback(
-    (exam: MockExam) => {
+    async (exam: MockExam, planIds: string[] = []) => {
       const student = useStudentStore.getState().currentStudent;
-      if (!student) return;
-
-      const updated = [...(student.mockExams ?? []), exam];
-      void persistUpdate({ mockExams: updated });
+      if (!student) return false;
+      return persistUpdate({
+        mockExams: [...(student.mockExams ?? []), exam],
+        ...(planIds.length ? {
+          weeklySelectedTopics: [...new Set([...student.weeklySelectedTopics, ...planIds])],
+        } : {}),
+      });
     },
     [persistUpdate],
   );
@@ -386,25 +290,27 @@ export default function StudentDetailClient({
   );
 
   const handleUpdateMockExam = useCallback(
-    (exam: MockExam) => {
+    async (exam: MockExam) => {
       const student = useStudentStore.getState().currentStudent;
-      if (!student) return;
+      if (!student) return false;
 
       const updated = (student.mockExams ?? []).map((e) =>
         e.id === exam.id ? exam : e,
       );
-      void persistUpdate({ mockExams: updated });
+      return persistUpdate({ mockExams: updated });
     },
     [persistUpdate],
   );
 
   const handleResetWeeklyPlan = useCallback(async () => {
-    const updates: PersistPayload = {
+    const updates: ProgressUpdate = {
+      weeklyNote: "",
       weeklySelectedTopics: [],
+      weeklyActualByTopic: {},
       weeklySolvedQuestionsByCourse: {},
       weeklySolvedQuestionsByTopic: {},
     };
-    const saved = await persistUpdate(updates);
+    const saved = await persistUpdate(updates, true);
     if (saved) {
       toast.success("Haftalık plan sıfırlandı.");
     }
@@ -417,27 +323,37 @@ export default function StudentDetailClient({
     });
   };
 
-  const handleDeleteStudent = async () => {
+  const handleArchiveStudent = async () => {
     if (!currentStudent?._id) return;
 
     setIsDeleting(true);
     try {
-      const res = await fetch(`/api/students/${currentStudent._id}`, {
-        method: "DELETE",
-      });
-      if (res.ok) {
-        removeStudent(currentStudent._id);
-        setShowDeleteConfirm(false);
-        router.push("/dashboard");
-      } else {
-        setShowDeleteConfirm(false);
-        toast.error("Öğrenci silinemedi. Lütfen tekrar deneyin.");
-      }
+      await changeStudent(currentStudent, { archive: true });
+      toast.success("Öğrenci arşive alındı.");
+      router.push("/dashboard");
     } catch (error) {
-      console.error("Öğrenci silinemedi:", error);
-      setShowDeleteConfirm(false);
-      toast.error("Öğrenci silinemedi. Lütfen tekrar deneyin.");
+      setShowArchiveConfirm(false);
+      toast.error(error instanceof Error ? error.message : "Arşivleme başarısız.");
     } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handlePermanentDelete = async () => {
+    if (
+      isDeleting || isSaving || !deleteTarget || deleteTarget._id !== studentId ||
+      !confirmedName.trim() || confirmedName.trim() !== deleteTarget.name
+    ) return;
+
+    setIsDeleting(true);
+    try {
+      await deleteStudent(deleteTarget, { confirmedName: confirmedName.trim() });
+      toast.success(`${deleteTarget.name} kalıcı olarak silindi.`);
+      router.replace("/dashboard");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Öğrenci silinemedi.");
+    } finally {
+      setDeleteTarget(null);
       setIsDeleting(false);
     }
   };
@@ -446,12 +362,15 @@ export default function StudentDetailClient({
     return <LoadingSpinner label="Öğrenci verileri yükleniyor..." />;
   }
 
-  if (!currentStudent) {
+  if (!currentStudent || currentStudent._id !== studentId) {
     return (
       <div className="text-center py-20">
         <h2 className="text-2xl font-bold text-slate-700">
-          Öğrenci bulunamadı
+          {loadFailed ? "Öğrenci bilgileri yüklenemedi" : "Öğrenci bulunamadı"}
         </h2>
+        {loadFailed && (
+          <button className="btn-primary block mx-auto" onClick={() => window.location.reload()}>Tekrar dene</button>
+        )}
         <Link
           href="/dashboard"
           className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 mt-4 font-medium"
@@ -466,16 +385,9 @@ export default function StudentDetailClient({
   const overallProgress = getOverallProgress(
     currentStudent.topics,
     currentStudent.grade,
-    currentStudent.field,
+    currentStudent.field, currentStudent.courseKeys,
   );
-  const studentActiveTopics = getStudentTopics(
-    currentStudent.grade,
-    currentStudent.field,
-  );
-  const activeTopicIds = new Set(studentActiveTopics.map((t) => t.id));
-  const weeklySelected = Array.from(
-    new Set(currentStudent.weeklySelectedTopics ?? []),
-  ).filter((id) => activeTopicIds.has(id));
+  const weeklySelected = [...new Set(currentStudent.weeklySelectedTopics)];
   const solvedQuestions = currentStudent.solvedQuestionsByCourse ?? {};
   const solvedQuestionsByTopic = currentStudent.solvedQuestionsByTopic ?? {};
   const weeklySolvedQuestions =
@@ -593,6 +505,14 @@ export default function StudentDetailClient({
               </div>
 
               <div className="flex flex-col items-center sm:items-end gap-2 w-full sm:w-auto">
+                {!isSaving && saveResult === "saved" && (
+                  <span role="status" className="text-xs text-emerald-700">Kaydedildi</span>
+                )}
+                {!isSaving && saveResult === "error" && (
+                  <button onClick={() => window.location.reload()} className="text-xs text-red-700 underline">
+                    Kaydedilemedi · Güncel verileri yükle
+                  </button>
+                )}
                 {isSaving && (
                   <motion.span
                     initial={{ opacity: 0 }}
@@ -604,6 +524,7 @@ export default function StudentDetailClient({
                 )}
                 <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 w-full sm:w-auto">
                   <button
+                    disabled={isSaving}
                     onClick={() => setShowDevelopmentReport(true)}
                     className="inline-flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors font-medium"
                   >
@@ -611,6 +532,7 @@ export default function StudentDetailClient({
                     Gelişim Raporu (PDF)
                   </button>
                   <button
+                    disabled={isSaving}
                     onClick={() => setEditingStudent(currentStudent)}
                     className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors font-medium"
                   >
@@ -618,11 +540,24 @@ export default function StudentDetailClient({
                     Düzenle
                   </button>
                   <button
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className="inline-flex items-center gap-1.5 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors font-medium"
+                    disabled={isSaving || isDeleting}
+                    onClick={() => setShowArchiveConfirm(true)}
+                    className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-800 hover:bg-slate-100 px-3 py-1.5 rounded-lg transition-colors font-medium"
+                  >
+                    <FiArchive />
+                    Arşivle
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSaving || isDeleting}
+                    onClick={() => {
+                      setConfirmedName("");
+                      setDeleteTarget(currentStudent);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs text-red-600 hover:text-red-700 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors font-medium"
                   >
                     <FiTrash2 />
-                    Sil
+                    Kalıcı sil
                   </button>
                 </div>
               </div>
@@ -640,6 +575,8 @@ export default function StudentDetailClient({
             </p>
           </div>
         ) : null}
+
+        <StudentTools student={currentStudent} disabled={isSaving || isDeleting} />
 
         {/* Tabs */}
         <div className="card-premium overflow-hidden">
@@ -681,7 +618,7 @@ export default function StudentDetailClient({
           <div className="p-4 sm:p-6">
             <AnimatePresence mode="wait">
               <motion.div
-                key={activeTab}
+                key={JSON.stringify([activeTab, currentStudent.grade, currentStudent.field, currentStudent.courseKeys])}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
@@ -689,10 +626,21 @@ export default function StudentDetailClient({
               >
                 {activeTab === "progress" ? (
                   <GeneralProgressTab
+                    courseKeys={currentStudent.courseKeys}
                     grade={currentStudent.grade}
                     field={currentStudent.field}
                     topics={currentStudent.topics}
-                    weeklySelectedTopics={weeklySelected}
+                    week={describeWeek(currentStudent)}
+                    onUpdateActual={(id, value) => {
+                      const student = useStudentStore.getState().currentStudent;
+                      if (!student) return;
+                      const updates = weeklyAnswerUpdate(student, id, value);
+                      if (updates.solvedQuestionsByTopic[weeklyKey(id)] > 100_000) {
+                        toast.error("Konunun toplam soru sayısı 100.000’i aşamaz.");
+                        return;
+                      }
+                      void persistUpdate(updates);
+                    }}
                     solvedQuestionsByCourse={solvedQuestions}
                     solvedQuestionsByTopic={solvedQuestionsByTopic}
                     onToggleCompletion={handleToggleCompletion}
@@ -703,6 +651,10 @@ export default function StudentDetailClient({
                   />
                 ) : activeTab === "weekly" ? (
                   <WeeklyPlanTab
+                    weeklyNote={currentStudent.weeklyNote}
+                    onSaveNote={(weeklyNote) => void persistUpdate({ weeklyNote })}
+                    deadline={currentStudent.deadline}
+                    courseKeys={currentStudent.courseKeys}
                     grade={currentStudent.grade}
                     field={currentStudent.field}
                     topics={currentStudent.topics}
@@ -710,9 +662,6 @@ export default function StudentDetailClient({
                     weeklySolvedQuestionsByCourse={weeklySolvedQuestions}
                     weeklySolvedQuestionsByTopic={weeklySolvedQuestionsByTopic}
                     onToggleWeeklySelection={handleToggleWeeklySelection}
-                    onUpdateWeeklySolvedQuestions={
-                      handleUpdateWeeklySolvedQuestions
-                    }
                     onUpdateWeeklyTopicSolvedQuestions={
                       handleUpdateWeeklyTopicSolvedQuestions
                     }
@@ -723,10 +672,12 @@ export default function StudentDetailClient({
                   <SchoolGradesTab
                     grade={currentStudent.grade}
                     schoolGrades={currentStudent.schoolGrades}
+                    customSubjects={currentStudent.customSubjects}
+                    isSaving={isSaving}
                     onSave={handleSaveSchoolGrades}
                   />
                 ) : (
-                  <MockExamTab
+                  <MockExamTab student={currentStudent}
                     studentName={currentStudent.name}
                     target={currentStudent.target}
                     grade={currentStudent.grade}
@@ -746,6 +697,10 @@ export default function StudentDetailClient({
       </div>
 
       <WeeklyPlanPrintView
+        weeklyNote={currentStudent.weeklyNote}
+        courseKeys={currentStudent.courseKeys}
+        grade={currentStudent.grade}
+        field={currentStudent.field}
         studentName={currentStudent.name}
         weeklySelectedTopics={weeklySelected}
         weeklySolvedQuestionsByCourse={weeklySolvedQuestions}
@@ -754,6 +709,7 @@ export default function StudentDetailClient({
       />
 
       <DevelopmentReportModal
+        student={currentStudent}
         isOpen={showDevelopmentReport}
         onClose={() => setShowDevelopmentReport(false)}
         studentId={currentStudent._id}
@@ -768,32 +724,44 @@ export default function StudentDetailClient({
         solvedQuestionsByTopic={solvedQuestionsByTopic}
         mockExams={mockExams}
         schoolGrades={currentStudent.schoolGrades}
-        onParentEmailSaved={(savedParentEmail) => {
-          updateCurrentStudent({ parentEmail: savedParentEmail });
-        }}
-        onReportTokenSaved={(savedToken) => {
-          updateCurrentStudent({ reportToken: savedToken });
-        }}
       />
 
       <AddStudentModal />
 
       <ConfirmModal
-        isOpen={showDeleteConfirm}
-        title="Öğrenciyi Sil"
-        message={`"${currentStudent.name}" öğrencisini ve tüm verilerini silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`}
-        confirmLabel="Sil"
+        isOpen={showArchiveConfirm}
+        title="Öğrenciyi arşivle"
+        message={`"${currentStudent.name}" arşive alınsın mı? Rapor bağlantısı kapanır. Öğrenciyi arşivden geri alabilirsiniz.`}
+        confirmLabel="Arşivle"
         variant="danger"
         isLoading={isDeleting}
-        onConfirm={handleDeleteStudent}
-        onCancel={() => !isDeleting && setShowDeleteConfirm(false)}
+        onConfirm={handleArchiveStudent}
+        onCancel={() => !isDeleting && setShowArchiveConfirm(false)}
+      />
+
+      <ConfirmModal
+        isOpen={!!deleteTarget && deleteTarget._id === studentId}
+        title="Öğrenciyi kalıcı olarak sil"
+        message="Öğrenci kaydı, ödevler, konu ilerlemesi, denemeler, notlar ve görüşmeler silinecek. Bu işlem geri alınamaz."
+        confirmation={{
+          expected: deleteTarget?.name ?? "",
+          value: confirmedName,
+          onChange: setConfirmedName,
+        }}
+        confirmLabel="Kalıcı sil"
+        variant="danger"
+        isLoading={isDeleting}
+        onConfirm={handlePermanentDelete}
+        onCancel={() => !isDeleting && setDeleteTarget(null)}
       />
 
       <ConfirmModal
         isOpen={showResetConfirm}
         title="Haftayı Sıfırla"
-        message="Bu haftanın konu seçimleri ve soru sayıları sıfırlanacak. Bu işlem geri alınamaz."
-        confirmLabel="Sıfırla"
+        message={weeklySelected.length
+          ? "Bu haftanın konuları, hedefleri ve çözülen soru sayıları deneme analizi ve Excel için saklanacak. Öğretmen notu silinecek. Yeni plan boş başlayacak. Genel toplam değişmeyecek."
+          : "Bu haftanın öğretmen notu silinecek. Genel toplam değişmeyecek."}
+        confirmLabel="Haftayı Sıfırla"
         variant="danger"
         onConfirm={() => {
           setShowResetConfirm(false);

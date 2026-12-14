@@ -16,12 +16,13 @@ import {
   getCourseProgressList,
   getCourseSolvedCount,
   getExamProgress,
+  getExtraSolvedQuestions,
   getOverallProgress,
   getTotalSolvedQuestions,
 } from "@/utils/curriculum";
 import {
   analyzeByCourse,
-  calculateCourseNet,
+  calculateCourseNet, getEffectiveExamCourses,
   calculateExamTotalNet,
   formatDate,
   formatNet,
@@ -49,6 +50,8 @@ const BAR_COLOR = "#4f46e5";
 
 type Props = {
   studentName: string;
+  reportComment?: string;
+  courseKeys?: string[];
   grade?: string;
   field?: string;
   target?: string;
@@ -62,15 +65,16 @@ type Props = {
 function CompletionPie({
   exam,
   topics,
-  grade,
+  courseKeys, grade,
   field,
 }: {
   exam: string;
   topics: TopicProgress[];
+  courseKeys?: string[];
   grade?: string;
   field?: string;
 }) {
-  const progress = getExamProgress(exam, topics, grade, field);
+  const progress = getExamProgress(exam, topics, grade, field, courseKeys);
   const pieData = [
     { name: "Tamamlanan", value: progress.completed },
     { name: "Kalan", value: progress.total - progress.completed },
@@ -114,15 +118,16 @@ function CompletionPie({
 function CourseBarChart({
   exam,
   topics,
-  grade,
+  courseKeys, grade,
   field,
 }: {
   exam: string;
   topics: TopicProgress[];
+  courseKeys?: string[];
   grade?: string;
   field?: string;
 }) {
-  const data = getCourseProgressList(exam, topics, grade, field).map(
+  const data = getCourseProgressList(exam, topics, grade, field, courseKeys).map(
     (item) => ({
       name: item.course,
       percentage: item.percentage,
@@ -181,8 +186,8 @@ function CourseBarChart({
 }
 
 export default function DevelopmentReportView({
-  studentName,
-  grade,
+  studentName, reportComment,
+  courseKeys, grade,
   field,
   target,
   topics,
@@ -191,8 +196,8 @@ export default function DevelopmentReportView({
   mockExams = [],
   schoolGrades = [],
 }: Props) {
-  const overallProgress = getOverallProgress(topics, grade, field);
-  const studentCurriculum = getCurriculumForStudent(grade, field);
+  const overallProgress = getOverallProgress(topics, grade, field, courseKeys);
+  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
   const examSections = Object.keys(studentCurriculum);
   const reportDate = new Date().toLocaleDateString("tr-TR", {
     day: "numeric",
@@ -200,32 +205,24 @@ export default function DevelopmentReportView({
     year: "numeric",
   });
 
+  const extraSolved = getExtraSolvedQuestions(solvedQuestionsByTopic);
   const totalSolved = getTotalSolvedQuestions(
     solvedQuestionsByCourse,
     solvedQuestionsByTopic,
+    grade, field, courseKeys,
   );
 
   const availableExamDefs = getDenemeExamTypesForStudent(grade, field);
-  const primaryExamDef = availableExamDefs[0] ?? { type: "TYT", label: "TYT" };
-  const secondaryExamDef = availableExamDefs[1];
-
-  let primaryExams = mockExams.filter((e) => e.type === primaryExamDef.type);
-  const secondaryExams = secondaryExamDef
-    ? mockExams.filter((e) => e.type === secondaryExamDef.type)
-    : [];
-
-  let effectivePrimaryLabel = primaryExamDef.label;
-  const effectiveSecondaryLabel = secondaryExamDef?.label;
-
-  // Fallback: Eğer tanımlı tipe uymayan ama genel deneme varsa
-  if (primaryExams.length === 0 && secondaryExams.length === 0 && mockExams.length > 0) {
-    primaryExams = mockExams;
-    effectivePrimaryLabel = "Deneme";
-  }
+  const types = [...new Set([...mockExams].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>e.type))];
+  const examLabel=(type:string)=>availableExamDefs.find(t=>t.type===type)?.label ?? getDenemeExamTypeLabel(type);
+  const primaryExams = mockExams.filter(e=>e.type===types[0]);
+  const secondaryExams = mockExams.filter(e=>e.type===types[1]);
+  const effectivePrimaryLabel = types.length ? examLabel(types[0]) : "Deneme";
+  const effectiveSecondaryLabel = types[1] ? examLabel(types[1]) : undefined;
 
   const primaryTrend = getExamTrend(primaryExams);
   const secondaryTrend = getExamTrend(secondaryExams);
-  const courseAnalysis = analyzeByCourse(mockExams);
+  const courseAnalysis = analyzeByCourse(primaryExams);
   const weakestCourses = getWeakestCourses(courseAnalysis);
 
   const avgNet = (exams: MockExam[]) => {
@@ -253,6 +250,10 @@ export default function DevelopmentReportView({
           Veli Gelişim Raporu
         </p>
         <h1 className="text-2xl font-bold text-slate-900">{studentName}</h1>
+        {reportComment&&<div className="mt-3 p-3 rounded-xl bg-indigo-50">
+          <h2 className="font-semibold">Öğretmen değerlendirmesi</h2>
+          <p className="whitespace-pre-wrap break-words">{reportComment}</p>
+        </div>}
         <div className="flex flex-wrap gap-x-6 gap-y-1 mt-2 text-sm text-slate-600">
           <span>Hedef: {target || "Belirtilmedi"}</span>
           <span>Rapor Tarihi: {reportDate}</span>
@@ -270,6 +271,7 @@ export default function DevelopmentReportView({
             key={sec}
             exam={sec}
             topics={topics}
+            courseKeys={courseKeys}
             grade={grade}
             field={field}
           />
@@ -282,6 +284,7 @@ export default function DevelopmentReportView({
             key={sec}
             exam={sec}
             topics={topics}
+            courseKeys={courseKeys}
             grade={grade}
             field={field}
           />
@@ -302,7 +305,7 @@ export default function DevelopmentReportView({
                   course,
                   solvedQuestionsByTopic,
                   grade,
-                  field,
+                  field, courseKeys,
                 );
                 if (count === 0) return null;
                 return (
@@ -318,6 +321,12 @@ export default function DevelopmentReportView({
                 );
               })
               .filter(Boolean),
+          )}
+          {extraSolved > 0 && (
+            <div className="rounded-lg bg-white border border-slate-100 px-3 py-2">
+              <p className="text-[11px] text-slate-500">Ek konular</p>
+              <p className="text-lg font-bold text-slate-800">{extraSolved}</p>
+            </div>
           )}
         </div>
         {totalSolved === 0 ? (
@@ -521,7 +530,7 @@ export default function DevelopmentReportView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {latestExam.courses.map((c) => {
+                    {getEffectiveExamCourses(latestExam).map((c) => {
                       const net = calculateCourseNet(c);
                       const courseName =
                         c.courseName ||
@@ -718,7 +727,7 @@ export default function DevelopmentReportView({
           {weakestCourses.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
               <h3 className="text-sm font-bold text-amber-900 mb-2">
-                Geliştirilmesi Gereken Dersler
+                {effectivePrimaryLabel} · En düşük doğru oranları
               </h3>
               <div className="flex flex-wrap gap-2">
                 {weakestCourses.map((c) => (
@@ -726,7 +735,7 @@ export default function DevelopmentReportView({
                     key={c.courseKey}
                     className="px-3 py-1 bg-white border border-amber-200 rounded-full text-xs font-semibold text-amber-800"
                   >
-                    {c.courseName} — ort. {formatNet(c.avgNet)} net
+                    {c.courseName} — %{c.avgSuccessRate} doğru · {c.examCount} sınav
                   </span>
                 ))}
               </div>

@@ -11,7 +11,6 @@ import {
 } from "@/utils/deneme";
 import { downloadPdfBlob, generateReportPdfBlob } from "@/utils/exportPdf";
 import { formatTeacherLabel as formatTeacherLabelDefault } from "@/utils/staff-label";
-import { motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FiBarChart2,
@@ -24,6 +23,7 @@ import {
 import { toast } from "sonner";
 
 type RankingsResponse = {
+  truncated?: boolean;
   examGroups: ExamGroup[];
   resultsByGroup: Record<string, ExamRankingEntry[]>;
 };
@@ -34,7 +34,7 @@ type Props = {
 };
 
 function formatGroupLabel(group: ExamGroup): string {
-  return `${getDenemeExamTypeLabel(group.type)} · ${formatDate(group.date)} · ${group.studentCount} öğrenci`;
+  return `${group.names[0]} · ${getDenemeExamTypeLabel(group.type)} · ${formatDate(group.date)} · ${group.studentCount} öğrenci`;
 }
 
 function formatGroupNames(group: ExamGroup): string | null {
@@ -95,20 +95,31 @@ export default function AdminExamRankings({
 
   const handleDownloadRankingPdf = async () => {
     if (!printRankingsRef.current || !selectedGroup) return;
+    // Freeze the selected results and fit the whole table even on narrow phones.
+    const host = document.createElement("div");
+    host.style.cssText = "position:fixed;left:-10000px;top:0;width:960px";
+    host.setAttribute("aria-hidden", "true");
+    const snapshot = printRankingsRef.current.cloneNode(true) as HTMLElement;
+    host.appendChild(snapshot);
+    document.body.appendChild(host);
     setIsProcessingPdf(true);
     toast.info("Sıralama listesi PDF olarak hazırlanıyor...");
     try {
-      const examLabel = `${selectedGroup.type}_${selectedGroup.date}`;
-      const { blob, file } = await generateReportPdfBlob(
-        printRankingsRef.current,
+      const name = selectedGroup.names[0]
+        .replace(/[^a-zA-Z0-9çÇğĞıİöÖşŞüÜ_-]+/g, "_")
+        .slice(0, 80);
+      const examLabel = `${selectedGroup.type}_${selectedGroup.date}_${name}`;
+      const { blob } = await generateReportPdfBlob(
+        snapshot,
         `Deneme_Siralama_${examLabel}`,
       );
-      downloadPdfBlob(blob, file.name);
+      downloadPdfBlob(blob, `Deneme_Siralama_${examLabel}.pdf`);
       toast.success("Sıralama listesi PDF olarak indirildi.");
     } catch (err) {
       console.error("PDF oluşturma hatası:", err);
       toast.error("PDF oluşturulurken bir hata oluştu.");
     } finally {
+      host.remove();
       setIsProcessingPdf(false);
     }
   };
@@ -151,21 +162,36 @@ export default function AdminExamRankings({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const availableDates = useMemo(() => {
+  const groups = useMemo(() => {
     if (!data) return [];
+    if (teacherFilter === "all") return data.examGroups;
+    return data.examGroups.flatMap((group) => {
+      const entries = data.resultsByGroup[group.key].filter(
+        (entry) => entry.teacherEmail === teacherFilter,
+      );
+      if (!entries.length) return [];
+      return [
+        {
+          ...group,
+          studentCount: entries.length,
+          names: [...new Set(entries.map((entry) => entry.examName))],
+        },
+      ];
+    });
+  }, [data, teacherFilter]);
 
-    return [...new Set(data.examGroups.map((group) => group.date))].sort(
-      (a, b) => new Date(b).getTime() - new Date(a).getTime(),
-    );
-  }, [data]);
-
-  const filteredGroups = useMemo(() => {
-    if (!data) return [];
-
-    return data.examGroups.filter(
-      (group) => dateFilter === "all" || group.date === dateFilter,
-    );
-  }, [data, dateFilter]);
+  const availableDates = useMemo(
+    () => [...new Set(groups.map((group) => group.date))],
+    [groups],
+  );
+  const activeDate = availableDates.includes(dateFilter) ? dateFilter : "all";
+  const filteredGroups = useMemo(
+    () =>
+      groups.filter(
+        (group) => activeDate === "all" || group.date === activeDate,
+      ),
+    [groups, activeDate],
+  );
 
   const activeGroupKey = useMemo(() => {
     if (filteredGroups.length === 0) return "";
@@ -189,7 +215,7 @@ export default function AdminExamRankings({
   );
 
   const selectedDateLabel =
-    dateOptions.find((option) => option.value === dateFilter)?.label ??
+    dateOptions.find((option) => option.value === activeDate)?.label ??
     "Tarih seçin";
 
   const selectedGroup = filteredGroups.find(
@@ -245,7 +271,11 @@ export default function AdminExamRankings({
     );
   }
 
-  if (!data || data.examGroups.length === 0) {
+  if (!data)
+    return (
+      <p role="alert">Sıralamalar yüklenemedi. Lütfen sayfayı yenileyin.</p>
+    );
+  if (!data.truncated && data.examGroups.length === 0) {
     return (
       <section className="card-premium p-8 text-center border border-slate-100">
         <FiBarChart2 className="mx-auto text-3xl text-slate-300 mb-3" />
@@ -258,14 +288,20 @@ export default function AdminExamRankings({
 
   return (
     <section className="card-premium overflow-hidden border border-slate-100">
-      <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/60">
+      {data.truncated && (
+        <p role="alert" className="p-4 bg-amber-50">
+          Yalnızca en son eklenen 2.000 aktif öğrenci değerlendirildi. Sıralama
+          eksik olabilir.
+        </p>
+      )}
+      <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/60 print:hidden">
         <p className="text-sm text-slate-500">
-          Aynı tarih ve tipteki (TYT/AYT/Lise) denemelere giren öğrenciler birlikte
-          sıralanır. Farklı yazılmış deneme isimleri otomatik birleştirilir.
+          Tarihi, türü ve adı aynı olan sınavlar birlikte sıralanır. Büyük harf
+          ve boşluk farkları göz ardı edilir.
         </p>
       </div>
 
-      <div className="p-4 sm:p-5 border-b border-slate-100">
+      <div className="p-4 sm:p-5 border-b border-slate-100 print:hidden">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div ref={dateSelectRef} className="relative">
             <label className="block text-sm font-semibold text-slate-700 mb-2">
@@ -300,7 +336,7 @@ export default function AdminExamRankings({
             >
               <ul role="listbox" className="max-h-72 overflow-y-auto py-2">
                 {dateOptions.map((option) => {
-                  const isSelected = option.value === dateFilter;
+                  const isSelected = option.value === activeDate;
 
                   return (
                     <li key={option.value}>
@@ -385,7 +421,8 @@ export default function AdminExamRankings({
                       >
                         <span className="min-w-0">
                           <span className="block text-base font-medium truncate">
-                            {getDenemeExamTypeLabel(group.type)} · {formatDate(group.date)}
+                            {getDenemeExamTypeLabel(group.type)} ·{" "}
+                            {formatDate(group.date)}
                           </span>
                           <span className="block text-xs text-slate-400 mt-0.5">
                             {group.studentCount} öğrenci
@@ -425,7 +462,9 @@ export default function AdminExamRankings({
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
             <div>
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Sınav Sonuçları & Kurum Sıralaması
+                {teacherFilter === "all"
+                  ? "Kurum Sıralaması"
+                  : "Grup Sıralaması"}
               </span>
               <p className="text-xs text-slate-400">
                 {rankings.length} öğrencinin sonuçları listeleniyor
@@ -483,7 +522,9 @@ export default function AdminExamRankings({
 
       {filteredGroups.length === 0 ? (
         <div className="p-8 text-center text-sm text-slate-500">
-          Seçilen tarihte deneme bulunamadı.
+          {teacherFilter === "all"
+            ? "Deneme bulunamadı."
+            : "Bu öğretmenin öğrencilerine ait deneme bulunamadı."}
         </div>
       ) : rankings.length === 0 ? (
         <div className="p-8 text-center text-sm text-slate-500">
@@ -491,16 +532,19 @@ export default function AdminExamRankings({
         </div>
       ) : (
         <div ref={printRankingsRef} className="bg-white p-4 sm:p-6 print:p-0">
+          {data.truncated && (
+            <p>Liste yalnızca en son eklenen 2.000 aktif öğrenciyi kapsar.</p>
+          )}
           {/* Resmi PDF / Yazdırma Belge Başlığı */}
           <div className="border-b-2 border-slate-900 pb-4 mb-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-violet-700">
-                  Kurum Deneme Sınavı Sıralama ve Sonuç Belgesi
+                  Deneme Sınavı Sıralama ve Sonuç Belgesi
                 </p>
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 mt-0.5">
                   {selectedGroup
-                    ? `${selectedGroup.type} Deneme Sınavı`
+                    ? `${selectedGroup.names[0]} · ${getDenemeExamTypeLabel(selectedGroup.type)}`
                     : "Deneme Sıralaması"}
                 </h2>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 mt-1.5">
@@ -537,10 +581,11 @@ export default function AdminExamRankings({
                   </div>
                   <div className="rounded-xl border border-violet-100 bg-violet-50 px-3 py-1.5 text-center">
                     <span className="text-[10px] text-violet-600 uppercase font-semibold">
-                      Kurum Ort.
+                      {teacherFilter === "all" ? "Kurum Ort." : "Grup Ort."}
                     </span>
                     <p className="text-base font-extrabold text-violet-700">
-                      {stats.average !== null ? formatNet(stats.average) : "—"} net
+                      {stats.average !== null ? formatNet(stats.average) : "—"}{" "}
+                      net
                     </p>
                   </div>
                 </div>
@@ -548,11 +593,11 @@ export default function AdminExamRankings({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border border-slate-200 rounded-xl overflow-hidden">
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full table-fixed break-words min-w-[640px] print:min-w-0 print:break-all border border-slate-200 rounded-xl overflow-hidden">
               <thead>
                 <tr className="text-left text-xs font-semibold uppercase tracking-wide text-slate-700 bg-slate-100/90 border-b border-slate-200">
-                  <th className="px-5 py-3 w-16">Sıra</th>
+                  <th className="px-3 py-3 w-20">Sıra</th>
                   <th className="px-5 py-3">Öğrenci</th>
                   {showExamNames && <th className="px-5 py-3">Kayıtlı İsim</th>}
                   <th className="px-5 py-3">Öğretmen</th>
@@ -560,12 +605,9 @@ export default function AdminExamRankings({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rankings.map((entry, index) => (
-                  <motion.tr
+                {rankings.map((entry) => (
+                  <tr
                     key={entry.studentId}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.03 }}
                     className="hover:bg-slate-50/60 transition-colors"
                   >
                     <td className="px-5 py-4">
@@ -610,7 +652,7 @@ export default function AdminExamRankings({
                         {formatNet(entry.net)}
                       </span>
                     </td>
-                  </motion.tr>
+                  </tr>
                 ))}
               </tbody>
             </table>

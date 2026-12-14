@@ -1,3 +1,4 @@
+import Image from "next/image";
 type BrandIconProps = {
   size: number;
   className?: string;
@@ -5,7 +6,7 @@ type BrandIconProps = {
 
 export function BrandIconMark({ size, className }: Readonly<BrandIconProps>) {
   return (
-    <img
+    <Image unoptimized
       src="/icons/brand.png"
       alt=""
       width={size}

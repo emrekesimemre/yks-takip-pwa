@@ -1,3 +1,4 @@
+import { describeWeek, weekTotals } from "@/utils/weekly";
 import { jsonError } from "@/lib/api";
 import { requireAdminSession } from "@/lib/api-auth";
 import connectMongo from "@/lib/mongo";
@@ -15,11 +16,13 @@ import { NextResponse } from "next/server";
 const ADMIN_STUDENT_LIMIT = 2000;
 
 const OVERVIEW_PROJECTION = {
+  grade: 1, courseKeys: 1,
+  field: 1,
   name: 1,
   target: 1,
   teacherEmail: 1,
   topics: 1,
-  weeklySelectedTopics: 1,
+  weeklySelectedTopics: 1, weeklyActualByTopic: 1,
   solvedQuestionsByCourse: 1,
   solvedQuestionsByTopic: 1,
   weeklySolvedQuestionsByCourse: 1,
@@ -27,13 +30,6 @@ const OVERVIEW_PROJECTION = {
   mockExams: 1,
   updatedAt: 1,
 } as const;
-
-function getTotalSolvedQuestions(
-  courseRecord: Record<string, number> | Map<string, number> | undefined,
-  topicRecord?: Record<string, number> | Map<string, number> | undefined,
-): number {
-  return getTotalSolvedFromCurriculum(courseRecord, topicRecord);
-}
 
 function isoDate(value: unknown): string | null {
   if (value instanceof Date) return value.toISOString();
@@ -58,7 +54,7 @@ export async function GET() {
 
     await connectMongo();
 
-    const docs = await Student.find()
+    const docs = await Student.find({ archivedAt: null })
       .select(OVERVIEW_PROJECTION)
       .sort({ createdAt: -1 })
       .limit(ADMIN_STUDENT_LIMIT + 1)
@@ -68,6 +64,7 @@ export async function GET() {
     const students = truncated ? docs.slice(0, ADMIN_STUDENT_LIMIT) : docs;
 
     const overview = students.map((student) => {
+      const week = describeWeek(student);
       const topics = normalizeTopics(student.topics);
       const mockExams = (student.mockExams ?? []) as MockExam[];
 
@@ -76,16 +73,12 @@ export async function GET() {
         name: student.name,
         target: student.target ?? "",
         teacherEmail: publicTeacherEmail(student.teacherEmail),
-        progress: getOverallProgress(topics),
-        weeklyTopicCount: student.weeklySelectedTopics?.length ?? 0,
-        totalSolvedQuestions: getTotalSolvedQuestions(
-          student.solvedQuestionsByCourse,
-          student.solvedQuestionsByTopic,
+        progress: getOverallProgress(topics, student.grade, student.field, student.courseKeys),
+        weeklyTopicCount: week.items.length,
+        totalSolvedQuestions: getTotalSolvedFromCurriculum(
+          student.solvedQuestionsByCourse, student.solvedQuestionsByTopic, student.grade, student.field, student.courseKeys,
         ),
-        weeklySolvedQuestions: getTotalSolvedQuestions(
-          student.weeklySolvedQuestionsByCourse,
-          student.weeklySolvedQuestionsByTopic,
-        ),
+        weeklySolvedQuestions: weekTotals(week).target, weeklyActual: weekTotals(week).actual,
         mockExamCount: mockExams.length,
         latestMockExamNet: getLatestMockExamNet(mockExams),
         updatedAt: isoDate(student.updatedAt),

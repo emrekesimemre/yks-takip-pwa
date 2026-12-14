@@ -1,3 +1,4 @@
+import { prepareChange, StudentChangeError } from "@/lib/student-changes";
 import { NextResponse } from "next/server";
 import connectMongo from "@/lib/mongo";
 import Student from "@/models/Student";
@@ -10,6 +11,7 @@ import {
 } from "@/lib/api";
 import { requireTeacherSession } from "@/lib/api-auth";
 import {
+  deleteStudentSchema,
   patchStudentSchema,
   studentPatchToUpdate,
   zodErrorMessage,
@@ -31,16 +33,11 @@ export async function GET(
 
     const student = await Student.findOne({
       _id: id,
-      teacherEmail: auth.email,
+      teacherEmail: auth.email, archivedAt: null,
     });
 
     if (!student) {
       return jsonError("Öğrenci bulunamadı veya yetkiniz yok.", 404);
-    }
-
-    if (!student.reportToken) {
-      student.reportToken = crypto.randomUUID();
-      await student.save();
     }
 
     return NextResponse.json(student.toObject({ flattenMaps: true }), {
@@ -53,6 +50,12 @@ export async function GET(
     console.error("Öğrenci bilgileri alınırken hata:", error);
     return jsonError("Öğrenci bilgileri alınırken hata oluştu.", 500);
   }
+}
+
+function versionFilter(progressVersion: number) {
+  return progressVersion === 0
+    ? { $or: [{ progressVersion: 0 }, { progressVersion: { $exists: false } }] }
+    : { progressVersion };
 }
 
 export async function PATCH(
@@ -84,36 +87,37 @@ export async function PATCH(
       updateFields.parentEmail = parentEmail;
     }
 
-    if (Object.keys(updateFields).length === 0) {
+    const body = parsed.data;
+    if (!Object.keys(updateFields).length && body.archive === undefined && !body.archiveWeek) {
       return jsonError("Güncellenecek alan belirtilmedi.", 400);
     }
-
+    if (body.progressVersion === undefined) return jsonError("Sayfayı yenileyin.", 409);
+    const filter = {
+      _id: id, teacherEmail: auth.email,
+      ...versionFilter(body.progressVersion),
+    };
+    const conflict = () => jsonError("Kayıt değişti. Güncel verileri yükleyin.", 409);
     await connectMongo();
-
+    const current = await Student.findOne(filter);
+    if (!current) return conflict();
+    const changes = prepareChange(current.toObject({ flattenMaps: true }), body, updateFields);
     const student = await Student.findOneAndUpdate(
-      { _id: id, teacherEmail: auth.email },
-      { $set: updateFields },
-      { returnDocument: "after" },
+      filter,
+      { $set: changes, $inc: { progressVersion: 1 } },
+      { returnDocument: "after", timestamps: !body.renewReportLink, runValidators: true },
     );
-
-    if (!student) {
-      return jsonError("Öğrenci bulunamadı veya yetkiniz yok.", 404);
-    }
-
-    return NextResponse.json(student.toObject({ flattenMaps: true }), {
-      status: 200,
-    });
+    if (!student) return conflict();
+    return NextResponse.json(student.toObject({ flattenMaps: true }));
   } catch (error) {
-    if (isMongoCastError(error)) {
-      return jsonError("Geçersiz öğrenci kimliği.", 400);
-    }
-    console.error("Öğrenci güncellenirken hata:", error);
-    return jsonError("Öğrenci güncellenirken hata oluştu.", 500);
+    if (error instanceof StudentChangeError) return jsonError(error.message, 400);
+    if (isMongoCastError(error)) return jsonError("Geçersiz kayıt.", 400);
+    console.error("Öğrenci güncellenemedi", error instanceof Error ? error.name : "Hata");
+    return jsonError("Öğrenci güncellenemedi. Kayıtları kontrol edin.", 500);
   }
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -124,23 +128,31 @@ export async function DELETE(
     const auth = await requireTeacherSession();
     if (!auth.ok) return auth.response;
 
-    await connectMongo();
+    const body = await readJsonBody(req);
+    if (!body.ok) return body.response;
+    const parsed = deleteStudentSchema.safeParse(body.data);
+    if (!parsed.success) {
+      return jsonError("Silme onayı geçersiz. Sayfayı yenileyin.", 400);
+    }
 
-    const student = await Student.findOneAndDelete({
+    const confirmation = parsed.data;
+    const target = "archivedAt" in confirmation
+      ? { archivedAt: new Date(confirmation.archivedAt) }
+      : { archivedAt: null, name: confirmation.confirmedName };
+    await connectMongo();
+    // Check ownership, state and revision in the same write.
+    const result = await Student.deleteOne({
       _id: id,
       teacherEmail: auth.email,
+      ...target,
+      ...versionFilter(confirmation.progressVersion),
     });
-
-    if (!student) {
-      return jsonError("Öğrenci bulunamadı veya yetkiniz yok.", 404);
+    if (result.deletedCount !== 1) {
+      return jsonError("Kayıt veya onay bilgisi eşleşmedi. Sayfayı yenileyin.", 409);
     }
-
-    return NextResponse.json({ success: true }, { status: 200 });
+    return new NextResponse(null, { status: 204 });
   } catch (error) {
-    if (isMongoCastError(error)) {
-      return jsonError("Geçersiz öğrenci kimliği.", 400);
-    }
-    console.error("Öğrenci silinirken hata:", error);
-    return jsonError("Öğrenci silinirken hata oluştu.", 500);
+    console.error("Öğrenci silinemedi", error instanceof Error ? error.name : "Hata");
+    return jsonError("Öğrenci silinemedi. Lütfen tekrar deneyin.", 500);
   }
 }

@@ -1,3 +1,4 @@
+import { resolveTotals } from "@/utils/exam-checks";
 import {
   denemeCoursesByType,
   getDenemeCourseDefByName,
@@ -20,18 +21,18 @@ export function getEffectiveExamCourses(exam: MockExam): MockExamCourseResult[] 
     );
 
   if (hasCourseAnswers) {
-    return exam.courses;
+    return resolveTotals(exam.courses).rows;
   }
 
-  const topics = exam.topics ?? exam.wrongTopics ?? [];
+  const topics = exam.topics?.length ? exam.topics : exam.wrongTopics ?? [];
   if (topics.length === 0) return exam.courses ?? [];
 
   const courses = new Map<string, MockExamCourseResult>();
   for (const topic of topics) {
     const courseName = topic.courseName?.trim().replace(/\s+/g, " ");
-    const courseKey = courseName
+    const courseKey = topic.courseKey || (courseName
       ? `NAME-${courseName.toLocaleLowerCase("tr-TR")}`
-      : topic.courseKey || "UNMAPPED-course";
+      : "UNMAPPED-course");
     const existing = courses.get(courseKey) ?? {
       courseKey,
       courseName,
@@ -46,7 +47,7 @@ export function getEffectiveExamCourses(exam: MockExam): MockExamCourseResult[] 
     courses.set(courseKey, existing);
   }
 
-  return Array.from(courses.values());
+  return resolveTotals(Array.from(courses.values())).rows;
 }
 
 export function calculateExamTotalNet(exam: MockExam): number {
@@ -54,6 +55,20 @@ export function calculateExamTotalNet(exam: MockExam): number {
     (sum, c) => sum + calculateCourseNet(c),
     0,
   );
+}
+
+// Exams are appended on entry. A stable date sort keeps that order for ties.
+export function examNetChanges(exams: MockExam[]) {
+  const previous = new Map<string, number>();
+  const changes = new Map<string, number>();
+  for (const exam of [...exams].sort((a, b) => a.date.localeCompare(b.date))) {
+    const { total, net } = calculateExamTotals(exam);
+    if (!total) continue;
+    const prior = previous.get(exam.type);
+    if (prior !== undefined) changes.set(exam.id, net - prior);
+    previous.set(exam.type, net);
+  }
+  return changes;
 }
 
 export function formatNet(net: number): string {
@@ -214,15 +229,16 @@ export function analyzeByCourse(exams: MockExam[]): CourseAnalysis[] {
       },
       examCount: s.nets.length,
     }))
-    .sort((a, b) => a.avgNet - b.avgNet);
+    .sort((a, b) => a.avgSuccessRate - b.avgSuccessRate);
 }
 
 export function getWeakestCourses(
   analysis: CourseAnalysis[],
 ): CourseAnalysis[] {
   if (analysis.length === 0) return [];
-  const minNet = analysis[0].avgNet;
-  return analysis.filter((c) => c.avgNet === minNet);
+  if (analysis.every(c=>c.avgSuccessRate===100)) return [];
+  const lowest = Math.min(...analysis.map(c => c.avgSuccessRate));
+  return analysis.filter((c) => c.avgSuccessRate === lowest);
 }
 
 export function getExamTrend(exams: MockExam[]): {
@@ -290,14 +306,14 @@ export function formatDate(dateStr: string): string {
 }
 
 export function normalizeExamName(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, " ");
+  return name.trim().toLocaleLowerCase("tr-TR").replace(/\s+/g, " ");
 }
 
 export function buildExamSessionKey(
   date: string,
-  type: string,
+  type: string, name?: string,
 ): string {
-  return `${date}|${type}`;
+  return [date,type,...(name ? [normalizeExamName(name)] : [])].join("|");
 }
 
 export type ExamGroup = {
@@ -328,9 +344,9 @@ export function findMatchingExam(
   exams: MockExam[],
   groupKey: string,
 ): MockExam | undefined {
-  const [date, type] = groupKey.split("|") as [string, string];
+  const [date, type, ...names] = groupKey.split("|");
   const matches = exams.filter(
-    (exam) => exam.date === date && exam.type === type,
+    (exam) => exam.date === date && exam.type === type && (!names.length || normalizeExamName(exam.name) === names.join("|")),
   );
 
   if (matches.length === 0) return undefined;
@@ -351,7 +367,7 @@ export function discoverExamGroups(students: StudentExamSource[]): ExamGroup[] {
 
   students.forEach((student) => {
     student.mockExams.forEach((exam) => {
-      const key = buildExamSessionKey(exam.date, exam.type);
+      const key = buildExamSessionKey(exam.date, exam.type, exam.name);
       const existing = groups.get(key);
 
       if (existing) {
@@ -410,6 +426,10 @@ export function rankStudentsForExamGroup(
     });
   });
 
+  return rankEntries(entries);
+}
+
+function rankEntries(entries: Omit<ExamRankingEntry, "rank">[]): ExamRankingEntry[] {
   entries.sort((a, b) => b.net - a.net);
 
   let currentRank = 1;
@@ -421,4 +441,30 @@ export function rankStudentsForExamGroup(
 
     return { rank: currentRank, ...entry };
   });
+}
+
+// Index each attempt once instead of rescanning every student's exams per session.
+export function rankAllExamGroups(students: StudentExamSource[]) {
+  type Result = Omit<ExamRankingEntry, "rank">;
+  const groups = new Map<string, Map<string, Result>>();
+  for (const student of students) {
+    for (const exam of student.mockExams) {
+      const key = buildExamSessionKey(exam.date, exam.type, exam.name);
+      const entries = groups.get(key) ?? new Map<string, Result>();
+      groups.set(key, entries);
+      const net = calculateExamTotalNet(exam);
+      const previous = entries.get(student._id);
+      if (previous && previous.net >= net) continue;
+      entries.set(student._id, {
+        studentId: student._id,
+        studentName: student.name,
+        teacherEmail: student.teacherEmail,
+        net,
+        examName: exam.name.trim(),
+      });
+    }
+  }
+  return Object.fromEntries(
+    Array.from(groups, ([key, entries]) => [key, rankEntries([...entries.values()])]),
+  );
 }

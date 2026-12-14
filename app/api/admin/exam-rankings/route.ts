@@ -6,7 +6,7 @@ import { publicTeacherEmail } from "@/lib/staff";
 import Student from "@/models/Student";
 import {
   discoverExamGroups,
-  rankStudentsForExamGroup,
+  rankAllExamGroups,
   type StudentExamSource,
 } from "@/utils/deneme";
 import type { MockExam } from "@/store/useStudentStore";
@@ -20,7 +20,7 @@ export async function GET() {
 
     await connectMongo();
 
-    const docs = await Student.find()
+    const docs = await Student.find({ archivedAt: null })
       .select("_id name teacherEmail mockExams")
       .sort({ createdAt: -1 })
       .limit(ADMIN_STUDENT_LIMIT + 1)
@@ -38,12 +38,7 @@ export async function GET() {
 
     const examGroups = discoverExamGroups(sources);
 
-    const resultsByGroup = Object.fromEntries(
-      examGroups.map((group) => [
-        group.key,
-        rankStudentsForExamGroup(sources, group.key),
-      ]),
-    );
+    const resultsByGroup = rankAllExamGroups(sources);
 
     return NextResponse.json({ examGroups, resultsByGroup, truncated });
   } catch (error) {

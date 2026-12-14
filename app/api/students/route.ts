@@ -70,7 +70,7 @@ export async function GET() {
     if (!auth.ok) return auth.response;
     await connectMongo();
 
-    const students = await Student.find({ teacherEmail: auth.email }).sort({
+    const students = await Student.find({ teacherEmail: auth.email }).select("-weeklyHistory -pastYears -changes -reportToken -meetings.note").sort({
       createdAt: -1,
     });
     return NextResponse.json(students, { status: 200 });

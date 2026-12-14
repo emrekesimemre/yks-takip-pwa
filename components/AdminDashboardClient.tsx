@@ -35,6 +35,7 @@ type StudentOverview = {
   weeklyTopicCount: number;
   totalSolvedQuestions: number;
   weeklySolvedQuestions: number;
+  weeklyActual: number;
   mockExamCount: number;
   latestMockExamNet: number | null;
   updatedAt: string | null;
@@ -88,11 +89,21 @@ const tabs: {
 const tabDescriptions: Record<AdminTab, string> = {
   overview: "Tüm öğretmenlerin öğrencilerinin özet durumu",
   exams: "Denemelere göre öğrenci sıralaması ve net karşılaştırması",
-  staff: "Öğretmen ve yönetici hesaplarını buradan ekleyin",
+  staff: "Mevcut personelin adını ve yetkilerini yönetin",
 };
 
+function searchKey(value: string) {
+  return value
+    .toLocaleLowerCase("tr")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replaceAll("ı", "i");
+}
+
 function csvCell(value: string | number | null | undefined): string {
-  const str = value == null ? "" : String(value);
+  const raw = value == null ? "" : String(value);
+  const str =
+    typeof value === "string" && /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
   if (/[",\n\r]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
   return str;
 }
@@ -114,6 +125,8 @@ function downloadStudentsCsv(
       "Hedef",
       "İlerleme (%)",
       "Haftalık Konu",
+      "Haftalık Hedef",
+      "Haftalık Çözülen",
       "Toplam Soru",
       "Deneme Sayısı",
       "Son Net",
@@ -126,12 +139,12 @@ function downloadStudentsCsv(
       csvCell(student.target),
       csvCell(student.progress),
       csvCell(student.weeklyTopicCount),
+      csvCell(student.weeklySolvedQuestions),
+      csvCell(student.weeklyActual),
       csvCell(student.totalSolvedQuestions),
       csvCell(student.mockExamCount),
       csvCell(
-        student.latestMockExamNet == null
-          ? ""
-          : formatNet(student.latestMockExamNet),
+        student.latestMockExamNet == null ? "" : student.latestMockExamNet,
       ),
       csvCell(
         student.updatedAt
@@ -209,7 +222,7 @@ export default function AdminDashboardClient({
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [teacherFilter, setTeacherFilter] = useState("all");
+  const [selectedTeacher, setTeacherFilter] = useState("all");
 
   useEffect(() => {
     if (activeTab === "staff") return;
@@ -222,10 +235,12 @@ export default function AdminDashboardClient({
         });
         if (res.ok) {
           const body = await res.json();
-          setData({ ...body, teachers: readTeachers(body.teachers) });
-        }
+          if (!controller.signal.aborted)
+            setData({ ...body, teachers: readTeachers(body.teachers) });
+        } else if (!controller.signal.aborted) setData(null);
       } catch (error) {
         if (controller.signal.aborted) return;
+        setData(null);
         console.error("Admin overview yüklenemedi:", error);
       } finally {
         if (!controller.signal.aborted) setIsLoading(false);
@@ -245,7 +260,10 @@ export default function AdminDashboardClient({
   }, [data]);
 
   const labelFor = useCallback(
-    (email: string) => formatTeacherLabel(email, teacherNames.get(email)),
+    (email: string) =>
+      email
+        ? formatTeacherLabel(email, teacherNames.get(email))
+        : "Öğretmen bilgisi gizli",
     [teacherNames],
   );
 
@@ -260,6 +278,9 @@ export default function AdminDashboardClient({
     );
   }, [data, labelFor]);
 
+  const teacherFilter = teachers.includes(selectedTeacher)
+    ? selectedTeacher
+    : "all";
   const teacherOptions = useMemo(() => {
     return [
       { value: "all", label: "Tüm öğretmenler" },
@@ -274,17 +295,17 @@ export default function AdminDashboardClient({
   const filteredStudents = useMemo(() => {
     if (!data) return [];
 
-    const query = search.trim().toLowerCase();
+    const query = searchKey(search.trim());
 
     return data.students.filter((student) => {
       const matchesTeacher =
         teacherFilter === "all" || student.teacherEmail === teacherFilter;
       const matchesSearch =
         query.length === 0 ||
-        student.name.toLowerCase().includes(query) ||
-        student.target.toLowerCase().includes(query) ||
-        student.teacherEmail.toLowerCase().includes(query) ||
-        labelFor(student.teacherEmail).toLowerCase().includes(query);
+        searchKey(student.name).includes(query) ||
+        searchKey(student.target).includes(query) ||
+        searchKey(student.teacherEmail).includes(query) ||
+        searchKey(labelFor(student.teacherEmail)).includes(query);
 
       return matchesTeacher && matchesSearch;
     });
@@ -306,7 +327,7 @@ export default function AdminDashboardClient({
 
   return (
     <PageTransition>
-      <div className="mb-6">
+      <div className={activeTab === "exams" ? "mb-6 print:hidden" : "mb-6"}>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
           Yönetici Paneli
         </h1>
@@ -316,7 +337,7 @@ export default function AdminDashboardClient({
       </div>
 
       <div className="card-premium overflow-hidden">
-        <div className="relative flex border-b border-slate-100">
+        <div className="relative flex border-b border-slate-100 print:hidden">
           {visibleTabs.map(({ id, label, shortLabel, icon: Icon }) => (
             <button
               key={id}
@@ -365,7 +386,15 @@ export default function AdminDashboardClient({
                 formatTeacherLabel={labelFor}
               />
             )}
-            {activeTab === "exams" && (
+            {activeTab === "exams" && !isLoading && !data && (
+              <p role="alert">
+                Öğretmen listesi yüklenemedi. Lütfen sayfayı yenileyin.
+              </p>
+            )}
+            {activeTab === "exams" && isLoading && (
+              <LoadingSpinner label="Öğretmenler yükleniyor..." />
+            )}
+            {activeTab === "exams" && data && (
               <ExamsTabContent
                 teacherFilter={teacherFilter}
                 teacherOptions={teacherOptions}
@@ -406,6 +435,10 @@ function OverviewTabContent({
   groupedByTeacher,
   formatTeacherLabel,
 }: OverviewTabContentProps) {
+  const [expansion, setExpansion] = useState<{
+    filter: string;
+    emails: Set<string>;
+  } | null>(null);
   if (isLoading) {
     return <LoadingSpinner label="Genel durum yükleniyor..." />;
   }
@@ -429,34 +462,24 @@ function OverviewTabContent({
     ? [[teacherFilter, []]]
     : groupedByTeacher;
 
-  // Akordiyon durum yönetimi:
-  // Varsayılan olarak 2 veya daha az öğretmen grubu varsa hepsi açık,
-  // 2'den fazla ise ilk öğretmen açık, diğerleri kapalı başlar.
-  const [expandedTeachers, setExpandedTeachers] = useState<Set<string>>(() => {
-    if (groupsToShow.length <= 2) {
-      return new Set(groupsToShow.map(([email]) => email));
-    }
-    return new Set(groupsToShow.slice(0, 1).map(([email]) => email));
-  });
-
   const isSearchActive = search.trim().length > 0;
-
-  // Arama yapılırken veya öğretmen filtresi seçilmişken ilgili kartlar otomatik açık gelir
-  const isTeacherExpanded = (email: string) => {
-    if (isSearchActive || teacherFilter !== "all") return true;
-    return expandedTeachers.has(email);
-  };
-
+  const filter = JSON.stringify([teacherFilter, search.trim()]);
+  const initiallyOpen =
+    isSearchActive || teacherFilter !== "all" || groupsToShow.length <= 2
+      ? groupsToShow
+      : groupsToShow.slice(0, 1);
+  const expandedTeachers =
+    expansion?.filter === filter
+      ? expansion.emails
+      : new Set(initiallyOpen.map(([email]) => email));
+  const isTeacherExpanded = (email: string) => expandedTeachers.has(email);
+  const setExpandedTeachers = (emails: Set<string>) =>
+    setExpansion({ filter, emails });
   const toggleTeacher = (email: string) => {
-    setExpandedTeachers((prev) => {
-      const next = new Set(prev);
-      if (next.has(email)) {
-        next.delete(email);
-      } else {
-        next.add(email);
-      }
-      return next;
-    });
+    const next = new Set(expandedTeachers);
+    if (next.has(email)) next.delete(email);
+    else next.add(email);
+    setExpandedTeachers(next);
   };
 
   const allExpanded =
@@ -487,20 +510,27 @@ function OverviewTabContent({
           }
           disabled={filteredStudents.length === 0}
           title={
-            teacherFilter !== "all"
-              ? `${formatTeacherLabel(teacherFilter)} öğretmeninin öğrencilerini CSV olarak indirir`
-              : "Tüm öğretmenlerin öğrencilerini CSV olarak indirir"
+            isSearchActive
+              ? "Arama sonuçlarını CSV olarak indirir"
+              : teacherFilter !== "all"
+                ? `${formatTeacherLabel(teacherFilter)} öğretmeninin öğrencilerini CSV olarak indirir`
+                : "Tüm öğretmenlerin öğrencilerini CSV olarak indirir"
           }
           className="inline-flex items-center gap-2 px-4 py-2 bg-white text-slate-700 text-sm font-semibold rounded-xl hover:bg-violet-50 hover:text-violet-700 border border-slate-200 hover:border-violet-200 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
         >
           <FiDownload />
           <span>
-            {teacherFilter !== "all"
-              ? `${formatTeacherLabel(teacherFilter)} Öğrencilerini İndir (${filteredStudents.length})`
-              : `Tüm Öğrencileri İndir (${filteredStudents.length})`}
+            {isSearchActive
+              ? `Arama Sonuçlarını İndir (${filteredStudents.length})`
+              : teacherFilter !== "all"
+                ? `${formatTeacherLabel(teacherFilter)} Öğrencilerini İndir (${filteredStudents.length})`
+                : `Tüm Öğrencileri İndir (${filteredStudents.length})`}
           </span>
         </button>
       </div>
+      <h2 className="font-semibold">
+        Kurum geneli · Filtreler aşağıdaki öğrenci listesine uygulanır
+      </h2>
       {summary.truncated && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           Öğrenci listesi üst limite ulaştığı için kısaltıldı.
@@ -638,6 +668,7 @@ function OverviewTabContent({
                   tabIndex={0}
                   onClick={() => toggleTeacher(teacherEmail)}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       toggleTeacher(teacherEmail);
@@ -669,7 +700,7 @@ function OverviewTabContent({
                         </>
                       ) : (
                         <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                          Öğrenciler
+                          Öğretmen bilgisi gizli
                         </h2>
                       )}
                     </div>
@@ -779,7 +810,8 @@ function OverviewTabContent({
                                         {student.weeklyTopicCount} konu
                                       </span>
                                       <p className="text-xs text-slate-400 mt-1">
-                                        {student.weeklySolvedQuestions} soru
+                                        {student.weeklyActual} çözülen /{" "}
+                                        {student.weeklySolvedQuestions} hedef
                                         (haftalık)
                                       </p>
                                     </div>
@@ -839,7 +871,7 @@ function ExamsTabContent({
 }: ExamsTabContentProps) {
   return (
     <div className="space-y-6">
-      <div className="card-premium p-4 sm:p-5 border border-slate-100">
+      <div className="card-premium p-4 sm:p-5 border border-slate-100 print:hidden">
         <TeacherFilterSelect
           value={teacherFilter}
           options={teacherOptions}
