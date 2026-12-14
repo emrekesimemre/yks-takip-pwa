@@ -44,6 +44,26 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+@media screen {
+  html[data-preview] {
+    --preview-height: calc(1.75rem + env(safe-area-inset-top, 0px));
+    scroll-padding-top: var(--preview-height);
+  }
+
+  .preview-banner {
+    height: var(--preview-height);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  html[data-preview] header.sticky {
+    top: var(--preview-height);
+  }
+
+  html[data-preview] body > .min-h-screen {
+    min-height: calc(100dvh - var(--preview-height));
+  }
+}
+
 button:not(:disabled),
 [type="button"]:not(:disabled),
 [type="submit"]:not(:disabled),
