@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmProvider";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useSoftTransition } from "@/components/ui/soft-motion";
@@ -23,7 +24,11 @@ import { isReportToken } from "@/lib/report-token";
 import { FaWhatsapp } from "react-icons/fa";
 import { downloadPdfBlob, generateReportPdfBlob } from "@/utils/exportPdf";
 
+import type { Student } from "@/store/useStudentStore";
+import { changeStudent } from "@/utils/student-saves";
+
 type Props = {
+  student: Student;
   isOpen: boolean;
   onClose: () => void;
   studentId?: string;
@@ -38,8 +43,6 @@ type Props = {
   solvedQuestionsByTopic: CourseSolvedQuestions;
   mockExams?: MockExam[];
   schoolGrades?: SchoolExamEntry[];
-  onParentEmailSaved?: (parentEmail: string) => void;
-  onReportTokenSaved?: (reportToken: string) => void;
 };
 
 export default function DevelopmentReportModal(props: Readonly<Props>) {
@@ -82,11 +85,11 @@ function DevelopmentReportBody({
   solvedQuestionsByTopic,
   mockExams = [],
   schoolGrades = [],
-  onParentEmailSaved,
-  onReportTokenSaved,
+  student,
 }: Readonly<Props>) {
   const transition = useSoftTransition();
   const reportRef = useRef<HTMLDivElement>(null);
+  const ask = useConfirm();
   const [emailInput, setEmailInput] = useState(parentEmail);
   const [isUpdatingLink, setIsUpdatingLink] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
@@ -116,23 +119,17 @@ function DevelopmentReportBody({
     }
   };
 
+  const [days, setDays] = useState(30);
   const renewReportLink = async () => {
-    const response = await fetch(`/api/students/${studentId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ renewReportLink: true }),
-    });
-    if (!response.ok) throw new Error();
-    const { reportToken: token } = await response.json();
-    if (!isReportToken(token)) throw new Error();
-    onReportTokenSaved?.(token);
+    const saved = await changeStudent(student, { renewReportLink: true, reportDays: days });
+    if (!isReportToken(saved.reportToken)) throw new Error();
     setCopiedLink(false);
-    return token;
+    return saved.reportToken;
   };
 
   const handleRenewLink = async () => {
     if (!studentId || isUpdatingLink) return;
-    if (!window.confirm("Eski bağlantı artık açılmayacak. Yeni bağlantı oluşturulsun mu?")) return;
+    if (!(await ask("Eski bağlantı artık açılmayacak. Yeni bağlantı oluşturulsun mu?", "Bağlantıyı yenile", true))) return;
     setIsUpdatingLink(true);
     try {
       await renewReportLink();
@@ -204,11 +201,18 @@ function DevelopmentReportBody({
     }
   };
 
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  const hasLink = isReportToken(reportToken) &&
+    (!student.reportExpiresAt || Date.parse(student.reportExpiresAt) > now);
   const handleCopyLink = async () => {
     if (!studentId || isUpdatingLink) return;
     setIsUpdatingLink(true);
     try {
-      const currentToken = isReportToken(reportToken) ? reportToken : await renewReportLink();
+      const currentToken = hasLink && (!student.reportExpiresAt || Date.parse(student.reportExpiresAt) > Date.now()) ? reportToken : await renewReportLink();
       const reportUrl = getReportUrl(currentToken);
       await navigator.clipboard.writeText(reportUrl);
       setCopiedLink(true);
@@ -231,21 +235,13 @@ function DevelopmentReportBody({
 
     setIsSendingEmail(true);
     try {
-      if (trimmed.toLowerCase() !== parentEmail.trim().toLowerCase()) {
-        const patchRes = await fetch(`/api/students/${studentId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ parentEmail: trimmed }),
-        });
-        const patchBody = await patchRes.json();
-        if (!patchRes.ok) {
-          throw new Error(patchBody.error || "Veli e-postası kaydedilemedi.");
-        }
-        onParentEmailSaved?.(patchBody.parentEmail ?? trimmed.toLowerCase());
-      }
+      const current = trimmed.toLowerCase() !== parentEmail.trim().toLowerCase()
+        ? await changeStudent(student, { parentEmail: trimmed }) : student;
 
       const res = await fetch(`/api/students/${studentId}/report-email`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({progressVersion:current.progressVersion??0,recipient:trimmed.toLowerCase()}),
       });
       const body = await res.json();
       if (!res.ok) {
@@ -329,6 +325,18 @@ function DevelopmentReportBody({
 
         {studentId ? (
           <div className="px-4 sm:px-6 py-3.5 bg-slate-50/90 border-b border-slate-100 print:hidden space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+              <span>{hasLink ? student.reportExpiresAt
+                ? "Geçerli olduğu son tarih · " + new Date(student.reportExpiresAt).toLocaleString("tr-TR")
+                : "Mevcut bağlantı süresiz" : "Etkin bağlantı yok"}</span>
+              <label className="ml-auto">Yeni bağlantı süresi
+                <select className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5" value={days}
+                  onChange={e => setDays(Number(e.target.value))}>
+                  {[1, 7, 30, 90, 0].map(n => <option key={n} value={n}>{n ? n + " gün" : "Süresiz"}</option>)}
+                </select>
+              </label>
+              {hasLink && <p className="w-full">Süreyi değiştirmek için bağlantıyı yenileyin.</p>}
+            </div>
             {/* Paylaşım & İndirme Butonları (Mobilde Tam Görünür, Asla Taşmaz) */}
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -346,7 +354,7 @@ function DevelopmentReportBody({
 
               <button
                 type="button"
-                disabled={isUpdatingLink}
+                disabled={isUpdatingLink || isSendingEmail}
                 onClick={() => void handleCopyLink()}
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white text-slate-700 border border-slate-200 text-sm font-medium rounded-xl hover:bg-slate-100 active:scale-95 transition-all shrink-0 cursor-pointer shadow-2xs"
                 title="Web raporu bağlantısını kopyala"
@@ -361,15 +369,15 @@ function DevelopmentReportBody({
                 ) : (
                   <>
                     <FiCopy className="text-slate-500 text-base" />
-                    <span className="text-xs sm:text-sm">Linki Kopyala</span>
+                    <span className="text-xs sm:text-sm">{hasLink ? "Linki Kopyala" : "Link Oluştur ve Kopyala"}</span>
                   </>
                 )}
               </button>
 
-              {isReportToken(reportToken) && (
+              {hasLink && (
                 <button
                   type="button"
-                  disabled={isUpdatingLink}
+                  disabled={isUpdatingLink || isSendingEmail}
                   onClick={() => void handleRenewLink()}
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60 sm:text-sm"
                 >
@@ -412,7 +420,7 @@ function DevelopmentReportBody({
               <button
                 type="button"
                 onClick={() => void handleSendEmail()}
-                disabled={isSendingEmail}
+                disabled={isSendingEmail || isUpdatingLink}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 text-white text-sm font-semibold rounded-xl hover:bg-slate-900 active:scale-95 transition-all disabled:opacity-60 shrink-0 cursor-pointer shadow-sm"
               >
                 <FiMail />
@@ -423,7 +431,8 @@ function DevelopmentReportBody({
         ) : null}
 
         <div ref={reportRef} className="bg-white">
-          <DevelopmentReportView
+          <DevelopmentReportView reportComment={student.reportComment}
+            courseKeys={student.courseKeys}
             studentName={studentName}
             grade={grade}
             field={field}

@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
+import { getMongodbUri } from "@/lib/env";
 import { safeResolveStaffAccess } from "@/lib/staff";
 import LoginButton from "@/components/LoginButton";
 import HomeAuthActions from "@/components/HomeAuthActions";
@@ -9,6 +10,25 @@ import { FiBarChart2, FiCalendar, FiTarget } from "react-icons/fi";
 import { BrandIconMark } from "@/lib/brand-icon";
 
 export default async function Home() {
+  if (process.env.NODE_ENV === "development") {
+    try {
+      getMongodbUri();
+    } catch {
+      return (
+        <main className="min-h-screen login-bg grid place-items-center p-4">
+          <div className="glass-card max-w-md rounded-2xl p-6 text-slate-800">
+            <h1 className="text-lg font-semibold">Test veritabanı ayarı eksik</h1>
+            <p className="mt-3 text-sm">
+              Google ile girişten önce <code>.env.local</code> dosyasında
+              {" "}<code>yks_development_user</code> hesabının şifresini ve
+              {" "}<code>yks-development</code> bağlantısını kontrol edin.
+            </p>
+            <p className="mt-2 text-sm">Ayarları kaydedip yerel sunucuyu yeniden başlatın.</p>
+          </div>
+        </main>
+      );
+    }
+  }
   const session = await getServerSession(authOptions);
   const access = await safeResolveStaffAccess(session?.user?.email);
   const isAdmin = access.error ? false : access.isAdmin;

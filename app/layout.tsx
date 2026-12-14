@@ -1,3 +1,4 @@
+import ConfirmProvider from "@/components/ConfirmProvider";
 import AuthProvider from "@/components/AuthProvider";
 import OfflineBanner from "@/components/OfflineBanner";
 import PullToRefresh from "@/components/PullToRefresh";
@@ -83,7 +84,9 @@ export default function RootLayout({
         )}
         <PullToRefresh />
         <OfflineBanner />
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <ConfirmProvider>{children}</ConfirmProvider>
+        </AuthProvider>
         <Toaster
           position="top-right"
           richColors

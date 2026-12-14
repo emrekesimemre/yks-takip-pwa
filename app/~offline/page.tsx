@@ -1,4 +1,5 @@
-import Link from "next/link";
+"use client";
+
 import { FiRefreshCw, FiWifiOff } from "react-icons/fi";
 
 export default function OfflinePage() {
@@ -15,13 +16,17 @@ export default function OfflinePage() {
             devam edebilirsiniz.
           </p>
         </div>
-        <Link
-          href="/"
+        <button
+          type="button"
+          onClick={() => {
+            if (window.location.pathname === "/~offline") window.location.replace("/");
+            else window.location.reload();
+          }}
           className="inline-flex items-center justify-center gap-2 btn-primary w-full"
         >
           <FiRefreshCw />
           Yeniden Dene
-        </Link>
+        </button>
       </div>
     </main>
   );

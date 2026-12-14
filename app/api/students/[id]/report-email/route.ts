@@ -37,21 +37,31 @@ export async function POST(
     );
     if (!limited.ok) return rateLimitResponse(limited.retryAfterSec);
 
+    const expected = await req.json().catch(()=>null);
+    if (!Number.isSafeInteger(expected?.progressVersion) || typeof expected?.recipient!=="string") {
+      return jsonError("Sayfayı yenileyip tekrar deneyin.",400);
+    }
     await connectMongo();
     const student = await Student.findOne({
       _id: id,
       teacherEmail: auth.email,
+      archivedAt: null,
     });
     if (!student) {
       return jsonError("Öğrenci bulunamadı veya yetkiniz yok.", 404);
     }
 
+    if (expected.progressVersion!==(student.progressVersion??0) || student.parentEmail!==expected.recipient) {
+      return jsonError("Rapor veya veli adresi değişti. Yenileyip tekrar kontrol edin.",409);
+    }
     const data = student.toObject({ flattenMaps: true }) as {
       name: string;
       grade?: string;
       field?: string;
       target?: string;
       parentEmail?: string;
+      reportComment?: string;
+      courseKeys?: string[];
       topics: TopicProgress[];
       solvedQuestionsByCourse: Record<string, number>;
       solvedQuestionsByTopic: Record<string, number>;
@@ -68,8 +78,8 @@ export async function POST(
       to: parentEmail,
       subject: developmentReportSubject(data.name),
       html: developmentReportHtml({
-        studentName: data.name,
-        grade: data.grade,
+        studentName: data.name, reportComment:data.reportComment,
+        grade: data.grade, courseKeys: data.courseKeys,
         field: data.field,
         target: data.target,
         topics: normalizeTopics(data.topics),

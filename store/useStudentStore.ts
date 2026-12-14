@@ -68,7 +68,30 @@ export type SchoolExamEntry = {
   score: number;         // 0-100
 };
 
+export type WeeklyRecord = {
+  closedAt: string;
+  items: { id: string; title: string; course: string; exam: string; target: number; actual: number }[];
+  extraTarget: number;
+};
+
+export type Meeting = { id: string; date: string; kind: "Öğrenci" | "Veli"; note: string };
+export type PastYear = Pick<Student,
+  "grade" | "field" | "topics" | "solvedQuestionsByTopic" | "solvedQuestionsByCourse" |
+  "schoolGrades" | "mockExams" | "weeklyHistory" | "courseKeys" | "customSubjects" | "deadline"
+> & { schoolYear: number };
+
 export type Student = {
+  schoolYear?: number;
+  pastYears?: PastYear[];
+  deadline?: string;
+  courseKeys?: string[];
+  archivedAt?: string | null;
+  reportExpiresAt?: string | null;
+  meetings?: Meeting[];
+  progressVersion?: number;
+  customSubjects?: string[];
+  weeklyActualByTopic?: TopicSolvedQuestions;
+  weeklyHistory?: WeeklyRecord[];
   _id?: string;
   name: string;
   grade?: GradeLevel;
@@ -76,11 +99,13 @@ export type Student = {
   target: string;
   parentEmail?: string;
   parentPhone?: string;
+  reportComment?: string;
   reportToken?: string;
   notes?: string;
   updatedAt?: string;
   topics: TopicProgress[];
   weeklySelectedTopics: string[];
+  weeklyNote?: string;
   solvedQuestionsByCourse: CourseSolvedQuestions;
   solvedQuestionsByTopic: TopicSolvedQuestions;
   weeklySolvedQuestionsByCourse: CourseSolvedQuestions;

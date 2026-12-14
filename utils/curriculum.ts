@@ -42,8 +42,8 @@ export function getAllTopics(): TopicMeta[] {
   return result;
 }
 
-export function getStudentTopics(grade?: string, field?: string): TopicMeta[] {
-  const studentCurriculum = getCurriculumForStudent(grade, field);
+export function getStudentTopics(grade?: string, field?: string, courseKeys?: string[]): TopicMeta[] {
+  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
   const result: TopicMeta[] = [];
   const seenIds = new Set<string>();
 
@@ -94,8 +94,9 @@ export function getCourseProgress(
   topics: TopicProgress[],
   grade?: string,
   field?: string,
+  courseKeys?: string[],
 ): { completed: number; total: number; percentage: number } {
-  const studentCurriculum = getCurriculumForStudent(grade, field);
+  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
   const courseTopics =
     studentCurriculum[exam]?.[course] ??
     allCurriculums[exam]?.[course] ??
@@ -116,8 +117,9 @@ export function getOverallProgress(
   topics: TopicProgress[],
   grade?: string,
   field?: string,
+  courseKeys?: string[],
 ): number {
-  const studentTopics = grade ? getStudentTopics(grade, field) : getAllTopics();
+  const studentTopics = getStudentTopics(grade, field, courseKeys);
   if (studentTopics.length === 0) return 0;
   const completed = studentTopics.filter((t) => isTopicCompleted(t.id, topics)).length;
   return Math.round((completed / studentTopics.length) * 100);
@@ -128,10 +130,9 @@ export function getExamProgress(
   topics: TopicProgress[],
   grade?: string,
   field?: string,
+  courseKeys?: string[],
 ): { completed: number; total: number; percentage: number } {
-  const applicableTopics = grade
-    ? getStudentTopics(grade, field).filter((t) => t.exam === exam)
-    : getAllTopics().filter((t) => t.exam === exam);
+  const applicableTopics = getStudentTopics(grade, field, courseKeys).filter(t => t.exam === exam);
   const total = applicableTopics.length;
   const completed = applicableTopics.filter((t) =>
     isTopicCompleted(t.id, topics),
@@ -155,8 +156,9 @@ export function getCourseProgressList(
   topics: TopicProgress[],
   grade?: string,
   field?: string,
+  courseKeys?: string[],
 ): CourseProgressItem[] {
-  const studentCurriculum = getCurriculumForStudent(grade, field);
+  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
   const courses =
     studentCurriculum[exam] ??
     allCurriculums[exam] ??
@@ -165,7 +167,7 @@ export function getCourseProgressList(
 
   return Object.keys(courses).map((course) => ({
     course,
-    ...getCourseProgress(exam, course, topics, grade, field),
+    ...getCourseProgress(exam, course, topics, grade, field, courseKeys),
   }));
 }
 
@@ -173,8 +175,9 @@ export function getIncompleteTopics(
   topics: TopicProgress[],
   grade?: string,
   field?: string,
+  courseKeys?: string[],
 ): TopicMeta[] {
-  const list = grade ? getStudentTopics(grade, field) : getAllTopics();
+  const list = getStudentTopics(grade, field, courseKeys);
   return list.filter((t) => !isTopicCompleted(t.id, topics));
 }
 
@@ -204,8 +207,9 @@ export function getCourseTopicSolvedSum(
   course: string,
   grade?: string,
   field?: string,
+  courseKeys?: string[],
 ): number {
-  const studentCurriculum = getCurriculumForStudent(grade, field);
+  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
   const courseTopics =
     studentCurriculum[exam]?.[course] ??
     allCurriculums[exam]?.[course] ??
@@ -237,16 +241,26 @@ export function getCourseSolvedCount(
   topicRecord?: Record<string, number> | undefined,
   grade?: string,
   field?: string,
+  courseKeys?: string[],
 ): number {
   return (
-    getCourseTopicSolvedSum(topicRecord, exam, course, grade, field) +
+    getCourseTopicSolvedSum(topicRecord, exam, course, grade, field, courseKeys) +
     getCourseGeneralSolvedCount(courseRecord, exam, course)
+  );
+}
+
+export function getExtraSolvedQuestions(record: Record<string, number> = {}) {
+  return Object.entries(record).reduce(
+    (total, [key, count]) => key.startsWith("custom::") ? total + count : total, 0,
   );
 }
 
 export function getTotalSolvedQuestions(
   courseRecord: Record<string, number> | Map<string, number> | undefined,
   topicRecord?: Record<string, number> | Map<string, number> | undefined,
+  grade?: string,
+  field?: string,
+  courseKeys?: string[],
 ): number {
   const normalizedTopics =
     topicRecord instanceof Map
@@ -257,15 +271,13 @@ export function getTotalSolvedQuestions(
       ? Object.fromEntries(courseRecord)
       : (courseRecord ?? {});
 
-  const courseSum = Object.values(normalizedCourses).reduce(
-    (sum, val) => sum + (Number(val) || 0),
-    0,
-  );
-  const topicSum = Object.values(normalizedTopics).reduce(
-    (sum, val) => sum + (Number(val) || 0),
-    0,
-  );
-
-  return courseSum + topicSum;
+  const curriculum = getCurriculumForStudent(grade, field, courseKeys);
+  let total = getExtraSolvedQuestions(normalizedTopics);
+  for (const [exam, courses] of Object.entries(curriculum)) {
+    for (const [course, topics] of Object.entries(courses)) {
+      total += getCourseGeneralSolvedCount(normalizedCourses, exam, course);
+      for (const topic of topics) total += getTopicSolvedCount(normalizedTopics, topic.id);
+    }
+  }
+  return total;
 }
-

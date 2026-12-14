@@ -1,5 +1,9 @@
 "use client";
 
+import { showFormError } from "@/utils/form-toast";
+import { useConfirm } from "@/components/ConfirmProvider";
+import { changeStudent } from "@/utils/student-saves";
+
 import AnimatedModal from "@/components/ui/AnimatedModal";
 import {
   useStudentStore,
@@ -57,7 +61,8 @@ function StudentForm({
   initialNotes,
   onClose,
 }: StudentFormProps) {
-  const { addStudent, updateStudent } = useStudentStore();
+  const { addStudent } = useStudentStore();
+  const ask = useConfirm();
   const [name, setName] = useState(initialName);
   const [grade, setGrade] = useState<GradeLevel>(initialGrade);
   const [field, setField] = useState<StudentField>(initialField);
@@ -72,35 +77,13 @@ function StudentForm({
 
     setIsSubmitting(true);
     const effectiveField =
-      grade === "9" || grade === "10" ? "" : field || "sayisal";
+      grade === "9" || grade === "10" ? "" : field || (isEditMode ? "" : "sayisal");
     try {
       if (isEditMode && editingStudent?._id) {
-        const res = await fetch(`/api/students/${editingStudent._id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: name.trim(),
-            grade,
-            field: effectiveField,
-            target: target.trim(),
-            parentEmail: parentEmail.trim(),
-            notes: notes.trim(),
-          }),
-        });
-
-        const savedStudent = await res.json();
-        if (!res.ok)
-          throw new Error(savedStudent.error || "Güncelleme başarısız");
-        updateStudent({
-          ...editingStudent,
-          name: savedStudent.name,
-          grade: savedStudent.grade ?? grade,
-          field: savedStudent.field ?? effectiveField,
-          target: savedStudent.target ?? "",
-          parentEmail: savedStudent.parentEmail ?? "",
-          reportToken: savedStudent.reportToken ?? editingStudent.reportToken,
-          notes: savedStudent.notes ?? "",
-          updatedAt: savedStudent.updatedAt ?? editingStudent.updatedAt,
+        if (grade !== initialGrade && !(await ask("Sınıf değişince ders seçimi varsayılana döner. Önceki çalışmalar korunur. Devam edilsin mi?", "Devam et"))) return;
+        await changeStudent(editingStudent, {
+          name: name.trim(), grade, field: effectiveField, target: target.trim(),
+          parentEmail: parentEmail.trim(), notes: notes.trim(),
         });
         toast.success("Öğrenci güncellendi.");
       } else {
@@ -149,7 +132,7 @@ function StudentForm({
 
   return (
     <>
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onInvalidCapture={showFormError} onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-semibold text-slate-700 mb-1.5">
             Öğrenci Adı Soyadı
@@ -203,11 +186,13 @@ function StudentForm({
                 Alan
               </label>
               <select
-                value={field || "sayisal"}
+                value={field || (isEditMode ? "" : "sayisal")}
                 onChange={(e) => setField(e.target.value as StudentField)}
                 className="input-premium"
               >
+                {isEditMode && !initialField && <option value="">Alan belirtilmemiş</option>}
                 <option value="sayisal">Sayısal (MF)</option>
+                <option value="genel">Genel</option>
                 <option value="esit-agirlik">Eşit Ağırlık (TM)</option>
                 <option value="sozel">Sözel (TS)</option>
                 <option value="dil">Yabancı Dil (DİL)</option>

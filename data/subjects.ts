@@ -797,7 +797,22 @@ export const grade11DilCurriculum: Course = {
   ]),
 };
 
-export function getCurriculumForStudent(
+// Language-neutral study groups for planning. Stable IDs survive reordering.
+const ydtCurriculum: Course = {
+  "Yabancı Dil": [
+    { id: "ydt-vocab", title: "Kelime ve ifade bilgisi", order: 1 },
+    { id: "ydt-grammar", title: "Dil bilgisi", order: 2 },
+    { id: "ydt-cloze", title: "Boşluk doldurma", order: 3 },
+    { id: "ydt-sentence", title: "Cümle tamamlama", order: 4 },
+    { id: "ydt-reading", title: "Okuduğunu anlama", order: 5 },
+    { id: "ydt-dialogue", title: "Diyalog ve durum soruları", order: 6 },
+    { id: "ydt-meaning", title: "Anlamca yakın cümle", order: 7 },
+    { id: "ydt-translation", title: "Çeviri", order: 8 },
+    { id: "ydt-paragraph", title: "Paragraf bütünlüğü", order: 9 },
+  ],
+};
+
+function defaultCurriculum(
   grade?: string,
   field?: string,
 ): Record<string, Course> {
@@ -826,10 +841,18 @@ export function getCurriculumForStudent(
     return { TYT: tymmTytCurriculum, "11. Sınıf": grade11SayisalCurriculum };
   }
 
-  // 12 veya Mezun (YKS)
+  // Filter existing lists without regenerating topic IDs.
+  const aytByField: Record<string, string[]> = {
+    sayisal: ["Matematik", "Geometri", "Fizik", "Biyoloji Kimya"],
+    "esit-agirlik": ["Matematik", "Geometri", "Edebiyat", "Coğrafya", "Tarih"],
+    sozel: ["Edebiyat", "Coğrafya", "Tarih", "Din K./Fel."],
+  };
+  if (field === "dil") return { TYT: masterCurriculum.TYT, YDT: ydtCurriculum };
+  const courses = field && aytByField[field];
   return {
     TYT: masterCurriculum.TYT,
-    AYT: masterCurriculum.AYT,
+    AYT: courses ? Object.fromEntries(Object.entries(masterCurriculum.AYT)
+      .filter(([course]) => courses.includes(course))) : masterCurriculum.AYT,
   };
 }
 
@@ -845,4 +868,22 @@ export const allCurriculums: Record<string, Course> = {
   "TYT (TYMM)": tymmTytCurriculum,
   TYT: masterCurriculum.TYT,
   AYT: masterCurriculum.AYT,
+  YDT: ydtCurriculum,
 };
+
+export function courseOptions(grade?: string, field?: string): Record<string, Course> {
+  if (!grade || grade === "12" || grade === "mezun") return { ...masterCurriculum, YDT: ydtCurriculum };
+  return defaultCurriculum(grade, field);
+}
+
+export function getCurriculumForStudent(grade?: string, field?: string, courseKeys?: string[]): Record<string, Course> {
+  if (!courseKeys?.length) return defaultCurriculum(grade, field);
+  const selected = new Set(courseKeys);
+  const result: Record<string, Course> = {};
+  for (const [section, courses] of Object.entries(courseOptions(grade, field))) {
+    for (const [name, topics] of Object.entries(courses)) {
+      if (selected.has(`${section}::${name}`)) (result[section] ??= {})[name] = topics;
+    }
+  }
+  return result;
+}

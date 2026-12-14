@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { clientIp, jsonError, readJsonBody } from "@/lib/api";
 import { requireAdminSession } from "@/lib/api-auth";
-import { staffInviteHtml, staffInviteSubject } from "@/lib/emails";
+import { staffUpdateHtml, staffUpdateSubject } from "@/lib/emails";
 import { sendMail } from "@/lib/mail";
 import { consumeRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import {
-  createStaff,
   deleteStaff,
   isBootstrapAdminEmail,
   listStaff,
@@ -25,7 +24,7 @@ function staffErrorResponse(error: unknown) {
 
 function staffManagerForbidden() {
   return jsonError(
-    "Personel ekleme, silme ve yetki değişikliği yalnızca ortam ayarındaki yöneticiye açıktır.",
+    "Personel yönetimi yalnızca ortam ayarındaki yöneticiye açıktır.",
     403,
   );
 }
@@ -43,50 +42,11 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+export async function POST() {
   try {
     const auth = await requireAdminSession();
     if (!auth.ok) return auth.response;
-    if (!isBootstrapAdminEmail(auth.email)) return staffManagerForbidden();
-
-    const limited = consumeRateLimit(
-      `staff-invite:${auth.email}:${clientIp(req)}`,
-      10,
-      10 * 60 * 1000,
-    );
-    if (!limited.ok) return rateLimitResponse(limited.retryAfterSec);
-
-    const parsedBody = await readJsonBody(req);
-    if (!parsedBody.ok) return parsedBody.response;
-    const body = parsedBody.data as {
-      email?: unknown;
-      name?: unknown;
-      roles?: unknown;
-    };
-
-    await createStaff(auth.email, body.email, body.name, body.roles);
-    const staff = await listStaff();
-    const invitedEmail = normalizeEmail(body.email);
-    const created = staff.find((member) => member.email === invitedEmail);
-    let emailSent = false;
-    if (invitedEmail && created) {
-      const mail = await sendMail({
-        to: invitedEmail,
-        subject: staffInviteSubject("invite"),
-        html: staffInviteHtml({
-          roles: created.roles,
-          actorEmail: auth.email,
-          staffName: created.name,
-          kind: "invite",
-        }),
-        replyTo: auth.email,
-      });
-      emailSent = mail.sent;
-    }
-    return NextResponse.json(
-      { staff, currentEmail: auth.email, emailSent },
-      { status: 201 },
-    );
+    return jsonError("Yeni personel ekleme kapalı.", 403);
   } catch (error) {
     return staffErrorResponse(error);
   }
@@ -107,13 +67,23 @@ export async function PATCH(req: Request) {
 
     const parsedBody = await readJsonBody(req);
     if (!parsedBody.ok) return parsedBody.response;
+    if (
+      !parsedBody.data ||
+      typeof parsedBody.data !== "object" ||
+      Array.isArray(parsedBody.data)
+    ) {
+      return jsonError("Geçersiz istek gövdesi.", 400);
+    }
     const body = parsedBody.data as {
       email?: unknown;
       name?: unknown;
       roles?: unknown;
     };
 
-    if (body.name !== undefined && body.roles === undefined) {
+    if ((body.name === undefined) === (body.roles === undefined)) {
+      return jsonError("Ad ve rol değişikliklerini ayrı ayrı gönderin.", 400);
+    }
+    if (body.name !== undefined) {
       await updateStaffName(auth.email, body.email, body.name);
       const staff = await listStaff();
       return NextResponse.json({ staff, currentEmail: auth.email });
@@ -127,12 +97,11 @@ export async function PATCH(req: Request) {
     if (updatedEmail && updated) {
       const mail = await sendMail({
         to: updatedEmail,
-        subject: staffInviteSubject("update"),
-        html: staffInviteHtml({
+        subject: staffUpdateSubject,
+        html: staffUpdateHtml({
           roles: updated.roles,
           actorEmail: auth.email,
           staffName: updated.name,
-          kind: "update",
         }),
         replyTo: auth.email,
       });
@@ -156,6 +125,13 @@ export async function DELETE(req: Request) {
 
     const parsedBody = await readJsonBody(req);
     if (!parsedBody.ok) return parsedBody.response;
+    if (
+      !parsedBody.data ||
+      typeof parsedBody.data !== "object" ||
+      Array.isArray(parsedBody.data)
+    ) {
+      return jsonError("Geçersiz istek gövdesi.", 400);
+    }
     const body = parsedBody.data as { email?: unknown };
 
     await deleteStaff(auth.email, body.email);

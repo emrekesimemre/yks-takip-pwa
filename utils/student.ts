@@ -12,10 +12,14 @@ export function normalizeTopics(
     (stored ?? []).map((topic) => [topic.id, topic.isCompleted]),
   );
 
-  return getAllTopics().map((topic) => ({
-    id: topic.id,
-    isCompleted: storedMap.get(topic.id) ?? false,
-  }));
+  const result = getAllTopics().map(topic => {
+    const isCompleted = storedMap.get(topic.id) ?? false;
+    storedMap.delete(topic.id);
+    return { id: topic.id, isCompleted };
+  });
+  // Retain legacy IDs even when the current curriculum no longer displays them.
+  for (const [id, isCompleted] of storedMap) result.push({ id, isCompleted });
+  return result;
 }
 
 export function normalizeSolvedQuestions(

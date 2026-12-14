@@ -9,7 +9,7 @@ import {
 import type { MockExam } from "@/store/useStudentStore";
 import {
   analyzeByCourse,
-  calculateCourseNet,
+  calculateCourseNet, getEffectiveExamCourses,
   calculateExamTotalNet,
   calculateExamTotals,
   formatDate,
@@ -96,28 +96,19 @@ function MockExamReportBody({
   const latestTotals = latestExam ? calculateExamTotals(latestExam) : null;
 
   const availableExamDefs = getDenemeExamTypesForStudent(grade, field);
-  const primaryExamDef = availableExamDefs[0] ?? { type: "TYT", label: "TYT" };
-  const secondaryExamDef = availableExamDefs[1];
-
-  let primaryExams = mockExams.filter((e) => e.type === primaryExamDef.type);
-  const secondaryExams = secondaryExamDef
-    ? mockExams.filter((e) => e.type === secondaryExamDef.type)
-    : [];
-
-  let effectivePrimaryLabel = primaryExamDef.label;
-  const effectiveSecondaryLabel = secondaryExamDef?.label;
-
-  if (primaryExams.length === 0 && secondaryExams.length === 0 && mockExams.length > 0) {
-    primaryExams = mockExams;
-    effectivePrimaryLabel = "Deneme";
-  }
+  const types = [...new Set([...mockExams].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>e.type))];
+  const examLabel=(type:string)=>availableExamDefs.find(t=>t.type===type)?.label ?? getDenemeExamTypeLabel(type);
+  const primaryExams = mockExams.filter(e=>e.type===types[0]);
+  const secondaryExams = mockExams.filter(e=>e.type===types[1]);
+  const effectivePrimaryLabel = types.length ? examLabel(types[0]) : "Deneme";
+  const effectiveSecondaryLabel = types[1] ? examLabel(types[1]) : undefined;
 
   const primaryTrend = getExamTrend(primaryExams);
   const secondaryTrend = getExamTrend(secondaryExams);
-  const courseAnalysis = analyzeByCourse(mockExams);
+  const courseAnalysis = analyzeByCourse(primaryExams);
   const weakestCourses = getWeakestCourses(courseAnalysis);
 
-  const allNets = mockExams.map((e) => calculateExamTotalNet(e));
+  const allNets = mockExams.filter(e=>e.type===latestExam?.type).map((e) => calculateExamTotalNet(e));
   const maxNet = allNets.length > 0 ? Math.max(...allNets) : null;
   const avgTotalNet =
     allNets.length > 0
@@ -324,7 +315,7 @@ function MockExamReportBody({
                   <span>
                     Sınıf:{" "}
                     <strong className="text-slate-800">
-                      {grade ? `${grade}. Sınıf` : "—"}
+                      {grade==="mezun"?"Mezun":grade ? `${grade}. Sınıf` : "—"}
                     </strong>
                     {field ? ` (${field.toUpperCase()})` : ""}
                   </span>
@@ -364,7 +355,7 @@ function MockExamReportBody({
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center">
               <span className="text-[11px] font-medium text-slate-500">
-                Genel Ortalama Net
+                {latestExam && getDenemeExamTypeLabel(latestExam.type)} ortalama net
               </span>
               <p className="text-2xl font-black text-slate-900 mt-1">
                 {avgTotalNet !== null ? formatNet(avgTotalNet) : "—"}
@@ -372,7 +363,7 @@ function MockExamReportBody({
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center">
               <span className="text-[11px] font-medium text-slate-500">
-                En Yüksek Net
+                {latestExam && getDenemeExamTypeLabel(latestExam.type)} en yüksek net
               </span>
               <p className="text-2xl font-black text-emerald-600 mt-1">
                 {maxNet !== null ? formatNet(maxNet) : "—"}
@@ -380,7 +371,7 @@ function MockExamReportBody({
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center">
               <span className="text-[11px] font-medium text-slate-500">
-                En Zayıf Ders
+                En düşük doğru oranı
               </span>
               <p className="text-sm font-bold text-rose-600 mt-2 truncate">
                 {weakestCourses.length > 0
@@ -442,7 +433,7 @@ function MockExamReportBody({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {latestExam.courses.map((c) => {
+                    {getEffectiveExamCourses(latestExam).map((c) => {
                       const net = calculateCourseNet(c);
                       const courseName =
                         c.courseName ||
@@ -643,15 +634,15 @@ function MockExamReportBody({
             </div>
           )}
 
-          {/* En Zayıf Dersler Alarm Kutusu */}
+          {/* En düşük doğru oranları Alarm Kutusu */}
           {weakestCourses.length > 0 && (
             <div className="mb-8 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
               <h4 className="text-sm font-bold text-amber-900 mb-1.5">
-                Geliştirilmesi Gereken Öncelikli Dersler
+                {effectivePrimaryLabel} · En düşük doğru oranları
               </h4>
               <p className="text-xs text-amber-800 mb-3">
-                Öğrencinin son denemelerdeki doğru/yanlış oranlarına göre en çok
-                net kaybettiği dersler:
+                Son sınav türündeki en düşük ortalama doğru yüzdesi gösterilir.
+                Tek deneme kalıcı bir eksikliği göstermez.
               </p>
               <div className="flex flex-wrap gap-2">
                 {weakestCourses.map((c) => (
@@ -659,7 +650,7 @@ function MockExamReportBody({
                     key={c.courseKey}
                     className="px-3 py-1 bg-white border border-amber-300 rounded-full text-xs font-bold text-amber-900 shadow-2xs"
                   >
-                    {c.courseName} (Ort. {formatNet(c.avgNet)} net)
+                    {c.courseName} (%{c.avgSuccessRate} doğru · {c.examCount} sınav)
                   </span>
                 ))}
               </div>

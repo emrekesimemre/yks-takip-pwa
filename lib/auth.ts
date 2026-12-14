@@ -36,9 +36,6 @@ export const authOptions: NextAuthOptions = {
         return true;
       }
 
-      console.log("🚨 REDDEDİLEN GİRİŞ DENEMESİ 🚨");
-      console.log("Gelen Mail:", userEmail);
-
       return false;
     },
     async jwt({ token, user }) {

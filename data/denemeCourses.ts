@@ -1,6 +1,7 @@
 export type DenemeExamType =
   | "TYT"
   | "AYT"
+  | "YDT"
   | "DENEME_9"
   | "DENEME_10"
   | "DENEME_11_SAY"
@@ -29,6 +30,7 @@ export const denemeCoursesByType: Record<string, DenemeCourseDef[]> = {
     { key: "TYT-Sosyal", name: "Sosyal Bilimler", maxQuestions: 20 },
     { key: "TYT-Fen", name: "Fen Bilimleri", maxQuestions: 20 },
   ],
+  YDT: [{ key: "YDT-Dil", name: "Yabancı Dil", maxQuestions: 80 }],
   AYT: [
     { key: "AYT-Matematik", name: "Matematik", maxQuestions: 40 },
     { key: "AYT-Fizik", name: "Fizik", maxQuestions: 14 },
@@ -113,7 +115,7 @@ export function getDenemeCourseDef(
 
 function normalizeCourseName(name: string): string {
   return name
-    .toLowerCase()
+    .toLocaleLowerCase("tr-TR")
     .replace(/ı/g, "i")
     .replace(/ç/g, "c")
     .replace(/ğ/g, "g")
@@ -128,12 +130,13 @@ export function getDenemeCourseDefByName(
   courseName: string,
 ): DenemeCourseDef | undefined {
   const norm = normalizeCourseName(courseName);
-  const defs = denemeCoursesByType[type] ?? [];
+  const defs = Object.hasOwn(denemeCoursesByType,type) ? denemeCoursesByType[type] : [];
+  if (type === "YDT" && norm) return defs[0];
   if (!norm) return undefined;
 
   const directMatch = defs.find((def) => {
     const defName = normalizeCourseName(def.name);
-    return defName.includes(norm) || norm.includes(defName);
+    return defName.replace(/[^a-z0-9]/g,"") === norm.replace(/[^a-z0-9]/g,"");
   });
   if (directMatch) return directMatch;
 
@@ -215,6 +218,7 @@ export function getDenemeExamTypesForStudent(
   // 12 veya Mezun (YKS)
   return [
     { type: "TYT", label: "TYT" },
+    ...(field === "dil" ? [{ type: "YDT", label: "YDT" }] : []),
     { type: "AYT", label: "AYT" },
     { type: "KDS", label: "KDS / Kazanım Tarama" },
   ];

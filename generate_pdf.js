@@ -1,8 +1,7 @@
-const { jsPDF } = require('jspdf');
-const fs = require('fs');
-const path = require('path');
-
-function createCalistayPdf() {
+async function createCalistayPdf() {
+  const { jsPDF } = await import('jspdf');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -184,7 +183,7 @@ function createCalistayPdf() {
   const noteText = 'Çalıştay süreci boyunca toplanan izin belgeleri (EK-1, EK-2, EK-3, EK-4) ve çalıştay sonuç bildirisi okul idaresi sosyal etkinlikler dosyasında muhafaza edilir.';
   const noteLines = doc.splitTextToSize(noteText, contentWidth - 17);
   let noteLineY = currentY + 4.5;
-  noteLines.forEach((line, idx) => {
+  noteLines.forEach((line) => {
     doc.text(line, marginX + 14, noteLineY);
     noteLineY += 3.6;
   });
@@ -245,4 +244,7 @@ function createCalistayPdf() {
   console.log(`File size: ${fs.statSync(outputPath).size} bytes`);
 }
 
-createCalistayPdf();
+createCalistayPdf().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

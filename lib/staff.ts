@@ -362,44 +362,6 @@ export async function listStaff(): Promise<StaffListItem[]> {
     });
 }
 
-export async function createStaff(
-  actorEmailInput: string,
-  emailInput: unknown,
-  nameInput: unknown,
-  rolesInput: unknown,
-) {
-  const actorEmail = normalizeEmail(actorEmailInput);
-  const email = normalizeEmail(emailInput);
-  const parsedName = parseStaffName(nameInput);
-  const roles = normalizeRoles(rolesInput);
-  if (!actorEmail) throw new StaffError("Oturum geçersiz.", 401);
-  assertBootstrapActor(actorEmail);
-  if (!parsedName.ok) throw new StaffError(parsedName.message, 400);
-  if (!email) throw new StaffError("Geçerli bir e-posta girin.", 400);
-  if (isHiddenStaffEmail(email)) {
-    throw new StaffError("Bu e-posta zaten kayıtlı.", 409);
-  }
-  if (!roles || roles.length === 0) {
-    throw new StaffError("En az bir rol seçin.", 400);
-  }
-
-  await ensureStaffSeeded();
-  await connectMongo();
-
-  const existing = await Staff.findOne({ email }).select("email").lean();
-  if (existing) {
-    throw new StaffError("Bu e-posta zaten kayıtlı.", 409);
-  }
-
-  const bootstrapAdmins = getBootstrapAdminEmails();
-  await Staff.create({
-    email,
-    name: parsedName.name,
-    roles: withLockedAdmin(email, roles, bootstrapAdmins),
-  });
-  invalidateStaffCache();
-}
-
 export async function updateStaffName(
   actorEmailInput: string,
   emailInput: unknown,

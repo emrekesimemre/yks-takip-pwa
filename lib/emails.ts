@@ -10,6 +10,7 @@ import type {
 } from "@/store/useStudentStore";
 import {
   getCourseSolvedCount,
+  getExtraSolvedQuestions,
   getExamProgress,
   getOverallProgress,
   getTotalSolvedQuestions,
@@ -58,11 +59,10 @@ function emailShell(body: string) {
 </html>`;
 }
 
-export function staffInviteHtml(input: {
+export function staffUpdateHtml(input: {
   roles: StaffRole[];
   actorEmail: string;
   staffName?: string;
-  kind: "invite" | "update";
 }) {
   const siteUrl = getPublicSiteUrl();
   const roles = escapeHtml(formatRoles(input.roles));
@@ -71,14 +71,8 @@ export function staffInviteHtml(input: {
   const greeting = staffName
     ? `<p style="margin:0 0 12px;line-height:1.5;">Merhaba ${escapeHtml(staffName)},</p>`
     : "";
-  const heading =
-    input.kind === "invite"
-      ? "MentorApp paneline eklendiniz"
-      : "MentorApp yetkiniz güncellendi";
-  const intro =
-    input.kind === "invite"
-      ? `Panele ${roles} yetkisiyle eklendiniz.`
-      : `Yetkiniz ${roles} olarak güncellendi.`;
+  const heading = staffUpdateSubject;
+  const intro = `Yetkiniz ${roles} olarak güncellendi.`;
 
   return emailShell(`
     <p style="margin:0 0 8px;font-size:12px;font-weight:bold;letter-spacing:0.08em;text-transform:uppercase;color:#4f46e5;">MentorApp</p>
@@ -93,13 +87,7 @@ export function staffInviteHtml(input: {
       Buton açılmazsa bu adresi kullanın:<br />
       <a href="${siteUrl}" style="color:#4f46e5;">${siteUrl}</a>
     </p>
-    ${
-      input.kind === "invite"
-        ? `<p style="margin:0 0 20px;line-height:1.5;">Telefonda ana ekrana eklemek için panele girince çıkan yönergeyi izleyin.</p>
-    <p style="margin:0 0 20px;line-height:1.5;">İyi çalışmalar.</p>
-    <p style="margin:0;font-size:13px;color:#64748b;">Bu daveti ${actor} gönderdi.</p>`
-        : `<p style="margin:0;font-size:13px;color:#64748b;">Bu güncellemeyi ${actor} gönderdi.</p>`
-    }
+    <p style="margin:0;font-size:13px;color:#64748b;">Bu güncellemeyi ${actor} gönderdi.</p>
   `);
 }
 
@@ -129,6 +117,8 @@ export function developmentReportHtml(input: {
   grade?: string;
   field?: string;
   target?: string;
+  courseKeys?: string[];
+  reportComment?: string;
   topics: TopicProgress[];
   solvedQuestionsByCourse: CourseSolvedQuestions;
   solvedQuestionsByTopic: CourseSolvedQuestions;
@@ -141,12 +131,12 @@ export function developmentReportHtml(input: {
     month: "long",
     year: "numeric",
   });
-  const overall = getOverallProgress(input.topics, input.grade, input.field);
-  const studentCurriculum = getCurriculumForStudent(input.grade, input.field);
+  const overall = getOverallProgress(input.topics, input.grade, input.field, input.courseKeys);
+  const studentCurriculum = getCurriculumForStudent(input.grade, input.field, input.courseKeys);
   const examSections = Object.keys(studentCurriculum);
 
   const sectionStats = examSections.map((sec) => {
-    const prog = getExamProgress(sec, input.topics, input.grade, input.field);
+    const prog = getExamProgress(sec, input.topics, input.grade, input.field, input.courseKeys);
     return {
       section: sec,
       ...prog,
@@ -156,10 +146,12 @@ export function developmentReportHtml(input: {
   const totalSolved = getTotalSolvedQuestions(
     input.solvedQuestionsByCourse,
     input.solvedQuestionsByTopic,
+    input.grade, input.field, input.courseKeys,
   );
 
   const availableTypes = getDenemeExamTypesForStudent(input.grade, input.field);
-  const weakest = getWeakestCourses(analyzeByCourse(input.mockExams));
+  const lastType=[...input.mockExams].sort((a,b)=>b.date.localeCompare(a.date))[0]?.type;
+  const weakest = getWeakestCourses(analyzeByCourse(input.mockExams.filter(e=>e.type===lastType)));
   const schoolGradeRows = input.schoolGrades
     .slice()
     .sort(
@@ -178,6 +170,7 @@ export function developmentReportHtml(input: {
     )
     .join("");
 
+  const extraSolved = getExtraSolvedQuestions(input.solvedQuestionsByTopic);
   const courseRows = examSections
     .flatMap((exam) =>
       Object.keys(studentCurriculum[exam] || {}).map((course) => {
@@ -187,7 +180,7 @@ export function developmentReportHtml(input: {
           course,
           input.solvedQuestionsByTopic,
           input.grade,
-          input.field,
+          input.field, input.courseKeys,
         );
         if (count === 0) return "";
         return `<tr>
@@ -196,6 +189,10 @@ export function developmentReportHtml(input: {
         </tr>`;
       }),
     )
+    .concat(extraSolved > 0 ? `<tr>
+      <td style="padding:8px 0;">Ek konular</td>
+      <td style="padding:8px 0;text-align:right;font-weight:bold;">${extraSolved.toLocaleString("tr-TR")}</td>
+    </tr>` : "")
     .join("");
 
   const examSummaryRows = availableTypes
@@ -215,9 +212,9 @@ export function developmentReportHtml(input: {
 
   const weakestText =
     weakest.length === 0
-      ? "Deneme kaydı yok."
+      ? "Karşılaştırma yok."
       : weakest
-          .map((course) => `${course.courseName} (${course.avgNet} net)`)
+          .map((course) => `${course.courseName} (%${course.avgSuccessRate} doğru, ${course.examCount} sınav)`)
           .join(", ");
 
   const sectionCardsHtml = sectionStats
@@ -257,7 +254,8 @@ export function developmentReportHtml(input: {
     }
     <h2 style="margin:0 0 8px;font-size:16px;">Deneme özeti</h2>
     ${denemeSummaryHtml}
-    <p style="margin:0 0 20px;">En zayıf dersler: ${escapeHtml(weakestText)}</p>
+    ${input.reportComment ? `<p style="white-space:pre-wrap"><strong>Öğretmen değerlendirmesi</strong><br>${escapeHtml(input.reportComment)}</p>` : ""}
+    <p style="margin:0 0 20px;">Son sınav türünde en düşük doğru oranı · ${escapeHtml(weakestText)}</p>
     <h2 style="margin:0 0 8px;font-size:16px;">Okul notları</h2>
     ${
       schoolGradeRows
@@ -268,11 +266,7 @@ export function developmentReportHtml(input: {
   `);
 }
 
-export function staffInviteSubject(kind: "invite" | "update") {
-  return kind === "invite"
-    ? "MentorApp paneline eklendiniz"
-    : "MentorApp yetkiniz güncellendi";
-}
+export const staffUpdateSubject = "MentorApp yetkiniz güncellendi";
 
 export function developmentReportSubject(studentName: string) {
   const name = sanitizeSubject(studentName) || "Öğrenci";

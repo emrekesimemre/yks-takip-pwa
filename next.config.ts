@@ -13,7 +13,12 @@ const withPWA = withPWAInit({
     runtimeCaching: [
       {
         urlPattern: ({ sameOrigin, url }) =>
-          sameOrigin && url.pathname.startsWith("/report/"),
+          sameOrigin && (
+            url.pathname.startsWith("/report/") ||
+            url.pathname === "/api/students" ||
+            url.pathname.startsWith("/api/students/") ||
+            url.pathname.startsWith("/api/admin/")
+          ),
         handler: "NetworkOnly",
       },
     ],

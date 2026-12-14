@@ -40,7 +40,6 @@ export async function POST(req: Request) {
     });
 
     const newStudent = await Student.create({
-      reportToken: crypto.randomUUID(),
       name: parsed.data.name,
       grade: parsed.data.grade,
       field: parsed.data.field,
@@ -71,7 +70,7 @@ export async function GET() {
     if (!auth.ok) return auth.response;
     await connectMongo();
 
-    const students = await Student.find({ teacherEmail: auth.email }).sort({
+    const students = await Student.find({ teacherEmail: auth.email }).select("-weeklyHistory -pastYears -changes -reportToken -meetings.note").sort({
       createdAt: -1,
     });
     return NextResponse.json(students, { status: 200 });

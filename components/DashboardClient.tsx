@@ -1,9 +1,13 @@
 "use client";
 
+import { lastMeeting, todayTR, weeklyFlags } from "@/utils/academic";
+import { describeWeek, weekTotals } from "@/utils/weekly";
+import { changeStudent, deleteStudent, waitForSaves } from "@/utils/student-saves";
+
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { useStudentStore } from "@/store/useStudentStore";
+import { useStudentStore, type Student } from "@/store/useStudentStore";
 import AddStudentModal from "./AddStudentModal";
 import ConfirmModal from "@/components/ConfirmModal";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
@@ -11,7 +15,9 @@ import PageTransition from "@/components/ui/PageTransition";
 import Link from "next/link";
 import {
   FiPlus,
+  FiArchive,
   FiTrash2,
+  FiRotateCcw,
   FiUsers,
   FiArrowRight,
   FiTarget,
@@ -19,9 +25,14 @@ import {
   FiCalendar,
   FiClock,
 } from "react-icons/fi";
-import { getOverallProgress, getStudentTopics } from "@/utils/curriculum";
+import { getOverallProgress } from "@/utils/curriculum";
 
-type DeleteTarget = { id: string; name: string };
+const summary = [
+  ["all", "Aktif öğrenci"],
+  ["missing", "Plansız"],
+  ["overdue", "Görüşme bekleyen"],
+] as const;
+type Filter = typeof summary[number][0] | "archive";
 
 const INACTIVE_DAYS = 7;
 
@@ -53,10 +64,16 @@ export default function DashboardClient() {
     setStudents,
     setAddModalOpen,
     setEditingStudent,
-    removeStudent,
   } = useStudentStore();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [pending, setPending] = useState<{
+    student: Student;
+    action: "archive" | "restore" | "delete";
+  } | null>(null);
+  const target = pending?.student;
+  const deleting = pending?.action === "delete";
   const [isDeleting, setIsDeleting] = useState(false);
   const [gradeFilter, setGradeFilter] = useState<string>("ALL");
 
@@ -64,13 +81,15 @@ export default function DashboardClient() {
     const controller = new AbortController();
 
     const fetchStudents = async () => {
+      await waitForSaves();
       try {
         const res = await fetch("/api/students", { signal: controller.signal });
-        if (!res.ok) return;
+        if (!res.ok) throw new Error("Öğrenci listesi alınamadı.");
         const data = await res.json();
         if (!controller.signal.aborted) setStudents(data);
       } catch (error) {
         if (controller.signal.aborted) return;
+        setLoadFailed(true);
         console.error("Öğrenciler çekilirken hata oluştu:", error);
       } finally {
         if (!controller.signal.aborted) setIsLoading(false);
@@ -81,27 +100,23 @@ export default function DashboardClient() {
     return () => controller.abort();
   }, [setStudents]);
 
-  const handleDeleteStudent = async () => {
-    if (!deleteTarget) return;
-
+  const confirmAction = async () => {
+    if (!pending || !target?._id || isDeleting) return;
     setIsDeleting(true);
     try {
-      const res = await fetch(`/api/students/${deleteTarget.id}`, {
-        method: "DELETE",
-      });
-      if (res.ok) {
-        removeStudent(deleteTarget.id);
-        setDeleteTarget(null);
-        toast.success("Öğrenci silindi.");
+      if (deleting) {
+        if (!target.archivedAt) return;
+        await deleteStudent(target, { archivedAt: target.archivedAt });
+        toast.success(`${target.name} kalıcı olarak silindi.`);
       } else {
-        setDeleteTarget(null);
-        toast.error("Öğrenci silinemedi. Lütfen tekrar deneyin.");
+        const archive = pending.action === "archive";
+        await changeStudent(target, { archive });
+        toast.success(archive ? "Öğrenci arşive alındı." : "Öğrenci aktif listeye döndü.");
       }
-    } catch (error) {
-      console.error("Öğrenci silinemedi:", error);
-      setDeleteTarget(null);
-      toast.error("Öğrenci silinemedi. Lütfen tekrar deneyin.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "İşlem başarısız.");
     } finally {
+      setPending(null);
       setIsDeleting(false);
     }
   };
@@ -110,7 +125,19 @@ export default function DashboardClient() {
     return <LoadingSpinner label="Öğrenciler yükleniyor..." />;
   }
 
+  if (loadFailed) return (
+    <div className="text-center py-16" role="alert">
+      <p>Öğrenci listesi yüklenemedi. Bağlantınızı kontrol edin.</p>
+      <button className="btn-primary mt-4" onClick={() => window.location.reload()}>Tekrar dene</button>
+    </div>
+  );
+
+  const active = students.filter(s => !s.archivedAt);
+  const today = todayTR();
+  const flags = new Map(active.map(s => [s, weeklyFlags(s, today)]));
+  const archived = students.length - active.length;
   const filteredStudents = students.filter((s) => {
+    if (filter === "archive" ? !s.archivedAt : !flags.get(s)?.[filter]) return false;
     if (gradeFilter === "ALL") return true;
     if (gradeFilter === "12_MEZUN") {
       return (s.grade || "12") === "12" || s.grade === "mezun";
@@ -127,20 +154,41 @@ export default function DashboardClient() {
           </h1>
           <p className="text-slate-500 text-sm mt-1">
             {students.length > 0
-              ? `${students.length} öğrenci takip ediliyor`
+              ? `${active.length} aktif öğrenci · ${archived} arşivde`
               : "Takip etmek istediğiniz öğrencileri ekleyin"}
           </p>
         </div>
         <motion.button
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
-          onClick={() => setAddModalOpen(true)}
+          onClick={() => { setFilter("all"); setGradeFilter("ALL"); setAddModalOpen(true); }}
           className="btn-primary shrink-0"
         >
           <FiPlus className="text-lg" />
           Yeni Öğrenci Ekle
         </motion.button>
       </div>
+
+      <section className="card-premium mb-5 p-4 sm:p-5">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-semibold text-slate-800">Bu haftanın özeti</h2>
+          <button aria-pressed={filter === "archive"} onClick={() => { setFilter(filter === "archive" ? "all" : "archive"); setGradeFilter("ALL"); }}
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-900">
+            <FiArchive /> Arşiv ({archived})
+          </button>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {summary.map(([key,label]) => (
+            <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); setGradeFilter("ALL"); }}
+              className="flex flex-col rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-left text-slate-700 hover:border-indigo-300 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-900">
+              <span className="text-2xl font-semibold">{active.filter(s => flags.get(s)?.[key]).length}</span>
+              <span className="text-xs mt-1">{label}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-slate-500">Sayıları seçerek listeyi süzün. Son 14 günde görüşmesi olmayanlar hatırlatılır.</p>
+      </section>
+      {filter === "archive" && <h2 className="mb-3 text-lg font-semibold">Arşivdeki öğrenciler</h2>}
 
       {students.length > 0 && (
         <div className="inline-flex p-1 bg-slate-100 rounded-xl gap-1 mb-6 flex-wrap">
@@ -190,25 +238,46 @@ export default function DashboardClient() {
       ) : filteredStudents.length === 0 ? (
         <div className="text-center py-12 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
           <p className="text-base font-semibold text-slate-600 mb-1">
-            Bu sınıf düzeyinde kayıtlı öğrenci bulunamadı.
+            Bu seçimle eşleşen öğrenci bulunamadı.
           </p>
           <p className="text-xs text-slate-400">
-            Filtreyi &quot;Tümü&quot; olarak değiştirebilirsiniz.
+            Aktif öğrenci sayısını seçerek listeye dönebilirsiniz.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredStudents.map((student) => {
+            if (student.archivedAt) return (
+              <div key={student._id} className="card-premium p-5">
+                <h3 className="font-semibold">{student.name}</h3>
+                <p className="my-2 text-sm text-slate-500">{formatGradeLabel(student.grade, student.field)} · {new Date(student.archivedAt).toLocaleDateString("tr-TR")}</p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setPending({ student, action: "restore" })}
+                  >
+                    <FiRotateCcw /> Arşivden çıkar
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+                    onClick={() => setPending({ student, action: "delete" })}
+                  >
+                    <FiTrash2 /> Kalıcı sil
+                  </button>
+                </div>
+              </div>
+            );
             const progress = getOverallProgress(
               student.topics ?? [],
               student.grade,
-              student.field,
+              student.field, student.courseKeys,
             );
-            const activeTopics = getStudentTopics(student.grade, student.field);
-            const activeTopicIdSet = new Set(activeTopics.map((t) => t.id));
-            const weeklyCount = (student.weeklySelectedTopics ?? []).filter((id) =>
-              activeTopicIdSet.has(id),
-            ).length;
+            const week = describeWeek(student);
+            const weeklyCount = week.items.length;
+            const { actual, target, percent } = weekTotals(week);
+            const meeting = lastMeeting(student, today);
             const inactiveDays = student.updatedAt
               ? daysSince(student.updatedAt)
               : 0;
@@ -231,7 +300,7 @@ export default function DashboardClient() {
                     <div className="flex-1 min-w-0" />
                     <div className="text-right shrink-0">
                       <div className="text-xs text-slate-400 font-medium">
-                        İlerleme
+                        Genel ilerleme
                       </div>
                       <div className="text-lg font-bold text-blue-600">
                         %{progress}
@@ -254,16 +323,13 @@ export default function DashboardClient() {
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          setDeleteTarget({
-                            id: student._id!,
-                            name: student.name,
-                          });
+                          setPending({ student, action: "archive" });
                         }}
                         className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
-                        aria-label="Öğrenciyi sil"
-                        title="Öğrenciyi sil"
+                        aria-label="Öğrenciyi arşivle"
+                        title="Öğrenciyi arşivle"
                       >
-                        <FiTrash2 className="text-base" />
+                        <FiArchive className="text-base" />
                       </button>
                     </div>
                   </div>
@@ -308,12 +374,28 @@ export default function DashboardClient() {
                       )}
                     </div>
 
-                    <div className="mt-4 progress-bar">
-                      <div
-                        className="progress-bar-fill"
-                        style={{ width: `${progress}%` }}
-                      />
-                    </div>
+                    {weeklyCount > 0 && (
+                      <div className="mt-3 space-y-1.5 text-xs text-slate-600">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <span>Bu hafta · {actual} çözülen</span>
+                          <span className="font-semibold text-blue-700">
+                            {percent === null ? "Hedef girilmedi" : `${target} hedef · %${percent}`}
+                          </span>
+                        </div>
+                        {percent !== null && (
+                          <div className="progress-bar" aria-hidden="true">
+                            <div className="progress-bar-fill" style={{ width: `${Math.min(percent, 100)}%` }} />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <p className="mt-3 text-xs text-slate-600">
+                      Son görüşme · {meeting ? (
+                        <time dateTime={meeting.date}>
+                          {meeting.label} ({meeting.date.split("-").reverse().join(".")})
+                        </time>
+                      ) : "Kayıt yok"}
+                    </p>
 
                     <div className="mt-4 flex items-center text-sm text-blue-600 font-semibold group-hover:gap-2 transition-all">
                       Detayları Gör
@@ -330,18 +412,17 @@ export default function DashboardClient() {
       <AddStudentModal />
 
       <ConfirmModal
-        isOpen={deleteTarget !== null}
-        title="Öğrenciyi Sil"
-        message={
-          deleteTarget
-            ? `"${deleteTarget.name}" öğrencisini ve tüm verilerini silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`
-            : ""
-        }
-        confirmLabel="Sil"
-        variant="danger"
+        isOpen={!!target}
+        variant={deleting ? "danger" : "default"}
+        title={deleting ? "Öğrenciyi kalıcı olarak sil" : target?.archivedAt ? "Arşivden çıkar" : "Arşive al"}
+        message={deleting
+          ? `“${target?.name}” ve tüm ödevleri, konu ilerlemesi, denemeleri, okul notları ve görüşmeleri silinecek. Bu işlem geri alınamaz.`
+          : target?.archivedAt ? `${target.name} aktif listeye dönsün mü? Önceki rapor bağlantıları kapalı kalacak.` :
+          `${target?.name} arşive alınsın mı? Kayıtları korunacak, veli bağlantısı kapatılacak.`}
+        confirmLabel={deleting ? "Kalıcı sil" : target?.archivedAt ? "Geri getir" : "Arşivle"}
         isLoading={isDeleting}
-        onConfirm={handleDeleteStudent}
-        onCancel={() => !isDeleting && setDeleteTarget(null)}
+        onConfirm={confirmAction}
+        onCancel={() => !isDeleting && setPending(null)}
       />
     </PageTransition>
   );

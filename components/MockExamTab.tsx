@@ -1,5 +1,6 @@
 "use client";
 
+import ExamInsights from "./ExamInsights";
 import AddMockExamModal from "@/components/AddMockExamModal";
 import ConfirmModal from "@/components/ConfirmModal";
 import MockExamReportModal from "@/components/MockExamReportModal";
@@ -10,12 +11,13 @@ import {
   getDenemeExamTypeLabel,
   getDenemeExamTypesForStudent,
 } from "@/data/denemeCourses";
-import type { MockExam } from "@/store/useStudentStore";
+import type { Student, MockExam } from "@/store/useStudentStore";
 import {
   analyzeByCourse,
   calculateCourseNet,
   calculateExamTotalNet,
   calculateExamTotals,
+  examNetChanges,
   formatDate,
   formatNet,
   formatSuccessRate,
@@ -40,9 +42,9 @@ import {
   FiPlus,
   FiTrash2,
 } from "react-icons/fi";
-import { toast } from "sonner";
 
 type Props = {
+  student: Student;
   studentName?: string;
   grade?: string;
   field?: string;
@@ -50,12 +52,13 @@ type Props = {
   mockExams: MockExam[];
   weeklySelectedTopics?: string[];
   onAddTopicsToPlan?: (topicIds: string[]) => void;
-  onAddExam: (exam: MockExam) => void;
-  onUpdateExam: (exam: MockExam) => void;
+  onAddExam: (exam: MockExam, planIds?: string[]) => Promise<boolean>;
+  onUpdateExam: (exam: MockExam) => Promise<boolean>;
   onDeleteExam: (examId: string) => void;
 };
 
 export default function MockExamTab({
+  student,
   studentName,
   grade,
   field,
@@ -76,6 +79,9 @@ export default function MockExamTab({
   const [deleteTarget, setDeleteTarget] = useState<MockExam | null>(null);
 
   const availableExamTypes = getDenemeExamTypesForStudent(grade, field);
+  for (const e of mockExams) {
+    if (!availableExamTypes.some(t=>t.type===e.type)) availableExamTypes.push({type:e.type,label:getDenemeExamTypeLabel(e.type)});
+  }
   const filterOptions = [
     { key: "ALL", label: "Tümü" },
     ...availableExamTypes.map((t) => ({ key: t.type, label: t.label })),
@@ -86,12 +92,15 @@ export default function MockExamTab({
       ? mockExams
       : mockExams.filter((e) => e.type === filterType);
 
-  const sorted = [...filtered].sort(
+  const changes = examNetChanges(filtered);
+  const sorted = [...filtered].reverse().sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   );
 
-  const trend = getExamTrend(filtered);
-  const courseAnalysis = analyzeByCourse(filtered);
+  const currentType = sorted[0]?.type;
+  const comparable = sorted.filter(e=>e.type===currentType);
+  const trend = getExamTrend([...comparable].reverse());
+  const courseAnalysis = analyzeByCourse(comparable);
   const weakestCourses = getWeakestCourses(courseAnalysis);
   const maxTrendNet = Math.max(...trend.map((t) => t.net), 1);
 
@@ -125,17 +134,13 @@ export default function MockExamTab({
     setEditingExam(null);
   };
 
-  const handleSaveExam = (exam: MockExam) => {
-    if (editingExam) {
-      onUpdateExam(exam);
-    } else {
-      onAddExam(exam);
-    }
-  };
+  const handleSaveExam = (exam: MockExam) =>
+    editingExam ? onUpdateExam(exam) : onAddExam(exam);
 
-  const handleSaveFromUploadModal = (exam: MockExam) => {
-    onAddExam(exam);
-    setExpandedId(exam.id);
+  const handleSaveFromUploadModal = async (exam: MockExam, planIds?: string[]) => {
+    const saved = await onAddExam(exam, planIds);
+    if (saved) {setExpandedId(exam.id);setFilterType(exam.type);}
+    return saved;
   };
 
   const handleConfirmDelete = () => {
@@ -188,6 +193,7 @@ export default function MockExamTab({
         </div>
       </div>
 
+      {comparable.length<filtered.length&&<p className="text-sm text-indigo-800">Ortalama, ders karşılaştırması ve grafik son sınav türüne göre hesaplanır. Diğer sınavlar için tür filtresini kullanın.</p>}
       {/* Özet kartlar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <SummaryCard label="Toplam Deneme" value={String(filtered.length)} />
@@ -196,10 +202,10 @@ export default function MockExamTab({
           value={lastNet !== null ? formatNet(lastNet) : "—"}
           accent
         />
-        <SummaryCard label="Ortalama Net" value={formatNet(avgNet)} />
+        <SummaryCard label={currentType?getDenemeExamTypeLabel(currentType)+" ortalama net":"Ortalama net"} value={trend.length?formatNet(avgNet):"—"} />
         <SummaryCard
           label={
-            weakestCourses.length > 1 ? "En Zayıf Dersler" : "En Zayıf Ders"
+            weakestCourses.length > 1 ? "En düşük doğru oranları" : "En düşük doğru oranı"
           }
           value={
             weakestCourses.length > 0
@@ -208,12 +214,13 @@ export default function MockExamTab({
           }
           sub={
             weakestCourses.length > 0
-              ? `Ort. ${formatNet(weakestCourses[0].avgNet)} net`
+              ? `%${weakestCourses[0].avgSuccessRate} doğru · ${weakestCourses[0].examCount} sınav`
               : undefined
           }
         />
       </div>
 
+      {lastExam&&<ExamInsights student={student} type={lastExam.type} key={lastExam.type+lastExam.id}/>}
       {/* Son Deneme Konu Özeti */}
       {((lastExam?.topics && lastExam.topics.length > 0) ||
         (lastExam?.wrongTopics && lastExam.wrongTopics.length > 0)) && (
@@ -305,10 +312,10 @@ export default function MockExamTab({
                   <motion.div
                     initial={{ height: 0 }}
                     animate={{
-                      height: `${Math.max(8, (t.net / maxTrendNet) * 100)}%`,
+                      height: Math.max(3, (t.net / maxTrendNet) * 78),
                     }}
                     transition={{
-                      delay: i * 0.05,
+                      delay: Math.min(i,10) * 0.05,
                       duration: 0.5,
                       ease: "easeOut",
                     }}
@@ -370,14 +377,20 @@ export default function MockExamTab({
 
           {/* Deneme listesi */}
           <section>
-            <h3 className="text-sm font-semibold text-slate-700 mb-3">
+            <h3 className="text-sm font-semibold text-slate-700">
               Deneme Geçmişi
             </h3>
-            <div className="space-y-3">
+            {changes.size > 0 && (
+              <p className="mt-1 text-xs text-slate-500">
+                Net farkı aynı türdeki bir önceki denemeye göre hesaplanır.
+              </p>
+            )}
+            <div className="mt-3 space-y-3">
               {sorted.map((exam) => {
                 const totals = calculateExamTotals(exam);
                 const isExpanded = expandedId === exam.id;
                 const totalNet = calculateExamTotalNet(exam);
+                const delta = changes.get(exam.id);
 
                 return (
                   <div
@@ -424,11 +437,17 @@ export default function MockExamTab({
                           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 self-center">
                             <div className="text-right">
                               <p className="text-base sm:text-lg font-bold text-blue-600 leading-tight">
-                                {formatNet(totalNet)}
+                                {formatNet(totalNet)} net
                               </p>
-                              <p className="text-[11px] text-slate-400 leading-none">
-                                net
-                              </p>
+                              {delta !== undefined && (
+                                <span
+                                  title="Aynı türdeki önceki denemeye göre net farkı"
+                                  className={`text-xs font-semibold ${delta > 0 ? "text-emerald-700" : delta < 0 ? "text-rose-700" : "text-slate-500"}`}
+                                >
+                                  <span className="sr-only">Aynı türdeki önceki denemeye göre </span>
+                                  {delta === 0 ? "Değişmedi" : `${delta > 0 ? "+" : ""}${formatNet(delta)} net`}
+                                </span>
+                              )}
                             </div>
                             <span className="text-slate-400">
                               {isExpanded ? <FiChevronUp /> : <FiChevronDown />}
@@ -504,7 +523,7 @@ export default function MockExamTab({
                               totals.correct,
                               totals.wrong,
                               totals.empty,
-                              totals.maxTotal,
+                              totals.total,
                             )}
                             color="blue"
                           />
@@ -531,8 +550,8 @@ export default function MockExamTab({
                               };
                             const displayName = c.courseName || def.name;
                             const maxQ =
-                              def.maxQuestions ||
                               c.correct + c.wrong + c.empty ||
+                              def.maxQuestions ||
                               20;
                             const net = calculateCourseNet(c);
                             const segments = getProgressSegments(
@@ -588,7 +607,7 @@ export default function MockExamTab({
                         {((exam.topics && exam.topics.length > 0) ||
                           (exam.wrongTopics &&
                             exam.wrongTopics.length > 0)) && (
-                          <ExamTopicAnalysis
+                          <ExamTopicAnalysis examType={exam.type} courseKeys={student.courseKeys}
                             topics={
                               exam.topics && exam.topics.length > 0
                                 ? exam.topics
@@ -610,18 +629,9 @@ export default function MockExamTab({
         </>
       )}
 
-      <UploadMockExamModal
-        isOpen={isUploadModalOpen}
-        onClose={() => setIsUploadModalOpen(false)}
-        onSave={handleSaveFromUploadModal}
-        studentName={studentName}
-        grade={grade}
-        field={field}
-        weeklySelectedTopics={weeklySelectedTopics}
-        onAddTopicsToPlan={onAddTopicsToPlan}
-      />
-
-      <AddMockExamModal
+      {isUploadModalOpen && <UploadMockExamModal student={student}
+        onClose={() => setIsUploadModalOpen(false)} onSave={handleSaveFromUploadModal}/>}
+      <AddMockExamModal courseKeys={student.courseKeys}
         isOpen={isModalOpen}
         grade={grade}
         field={field}
@@ -727,13 +737,14 @@ function MiniStat({
   );
 }
 
-function ExamTopicAnalysis({
+function ExamTopicAnalysis({ examType,courseKeys,
   topics,
   weeklySelectedTopics,
   onAddTopicsToPlan,
   grade,
   field,
 }: {
+  examType: string; courseKeys?: string[];
   topics: Array<{
     courseKey?: string;
     courseName?: string;
@@ -771,7 +782,7 @@ function ExamTopicAnalysis({
       t.topicName,
       t.courseName || t.courseKey,
       grade,
-      field,
+      field, examType, courseKeys,
     );
     if (match) {
       return {
@@ -860,9 +871,6 @@ function ExamTopicAnalysis({
                 );
                 if (ids.length > 0) {
                   onAddTopicsToPlan(ids);
-                  toast.success(
-                    `${ids.length} eksik konu haftalık plana eklendi!`,
-                  );
                 }
               }}
               disabled={unplannedTopics.length === 0}
@@ -978,9 +986,6 @@ function ExamTopicAnalysis({
                         onClick={(e) => {
                           e.stopPropagation();
                           onAddTopicsToPlan([match.id]);
-                          toast.success(
-                            `${match.title || t.topicName} haftalık plana eklendi!`,
-                          );
                         }}
                         className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all ${
                           isAlreadyInPlan
@@ -1052,9 +1057,6 @@ function ExamTopicAnalysis({
                         onClick={(e) => {
                           e.stopPropagation();
                           onAddTopicsToPlan([match.id]);
-                          toast.success(
-                            `${match.title || t.topicName} haftalık plana eklendi!`,
-                          );
                         }}
                         className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all ${
                           isAlreadyInPlan
