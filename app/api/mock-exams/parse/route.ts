@@ -1,6 +1,8 @@
 import { requireTeacherSession } from "@/lib/api-auth";
 import { jsonError } from "@/lib/api";
 import { consumeRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { QuotaError, withScanSlot } from "@/lib/quotas";
+import { isProAllowlisted } from "@/lib/staff";
 import { readScan } from "@/lib/scan";
 
 export async function POST(req: Request) {
@@ -11,8 +13,10 @@ export async function POST(req: Request) {
     Number(req.headers.get("content-length")) > 4_100_000
   )
     return jsonError("Maksimum dosya boyutu 4 MB.", 413);
-  const limit = consumeRateLimit("scan:" + auth.email, 5, 60_000);
-  if (!limit.ok) return rateLimitResponse(limit.retryAfterSec);
+  if (!isProAllowlisted(auth.email)) {
+    const limit = consumeRateLimit("scan:" + auth.teacherId, 10, 60_000);
+    if (!limit.ok) return rateLimitResponse(limit.retryAfterSec);
+  }
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   const key = form?.get("apiKey");
@@ -28,12 +32,15 @@ export async function POST(req: Request) {
       400,
     );
   try {
-    const result = await readScan(file, key, req.signal);
-    if (!result.data) return jsonError(result.error, result.status);
-    return Response.json(result.data, {
-      headers: { "Cache-Control": "private, no-store" },
+    return await withScanSlot(auth, async () => {
+      const result = await readScan(file, key, req.signal);
+      if (!result.data) return jsonError(result.error, result.status);
+      return Response.json(result.data, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
     });
   } catch (e) {
+    if (e instanceof QuotaError) return jsonError(e.message, 403);
     if (e instanceof SyntaxError)
       return jsonError(
         "Gemini eksik veri döndürdü. Manuel giriş kullanın.",

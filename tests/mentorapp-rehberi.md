@@ -395,3 +395,11 @@ Tarih ve saat =
 ```
 
 Örneğin “3. bölüm, 3. adım. TEST Ada’da ikinci konuyu kaldırdım. Hedefin 20 olmasını bekledim. Ekranda 50 kaldı. Sayfayı yenileyince 20 oldu.” Bu kadar bilgi sorunu tekrar denemek için iyi bir başlangıçtır. Görsel eklersen e-posta, öğrenci bilgileri, anahtarlar ve rapor adreslerini kapat.
+
+## Faz 3 hesap ve kota kontrolü
+
+- Mobilde **Profil** sekmesini, masaüstünde sağ üstteki öğretmen adını aç. Test öğretmenleri A ve B mevcut hesapları temsil eder ve Pro kullanır.
+- Daha önce kayıtlı olmayan doğrulanmış bir Google hesabıyla giriş yaptığında ücretsiz planda 3 aktif öğrenci ve 30 günde 6 başarılı AI taraması hakkı görünür. Dördüncü öğrencide Pro uyarısını kontrol et. Birini arşivleyince yer açılır. Yerini doldurduğunda arşivden geri yükleme de sınıra takılır.
+- Tarama hakları kayıt anından itibaren 30 günde bir yenilenir. Başarısız taramalar kotadan düşmez. Manuel deneme girişi tarama hakkı kullanmaz.
+- Node 22.15+ ile `node --test tests/*.test.mjs` çevrimdışı testleri çalıştırır. `node tests/dev-commercial.mjs` yalnızca geliştirme veritabanında geçici hesaplar oluşturur, eşzamanlı istekleri ve sahipliği sınar, sonra bu kayıtları temizler. Google profilini ve Gemini yanıtını taklit eder. Veritabanı eşzamanlı öğrenci ekleme için MongoDB transaction desteğine sahip olmalıdır.
+- Yerel sunucu çalışırken `node tests/dev-teachers.mjs` gerçek geliştirme oturumlarıyla profil ve karşılıklı erişim kontrollerini yapar.

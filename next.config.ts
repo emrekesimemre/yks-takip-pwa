@@ -15,6 +15,7 @@ const withPWA = withPWAInit({
         urlPattern: ({ sameOrigin, url }) =>
           sameOrigin && (
             url.pathname.startsWith("/report/") ||
+            url.pathname === "/api/profile" ||
             url.pathname === "/api/students" ||
             url.pathname.startsWith("/api/students/") ||
             url.pathname.startsWith("/api/admin/")

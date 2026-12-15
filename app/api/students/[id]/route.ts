@@ -1,3 +1,5 @@
+import { QuotaError, withStudentSlot } from "@/lib/quotas";
+import type { ClientSession } from "mongoose";
 import { prepareChange, StudentChangeError } from "@/lib/student-changes";
 import { NextResponse } from "next/server";
 import connectMongo from "@/lib/mongo";
@@ -33,7 +35,7 @@ export async function GET(
 
     const student = await Student.findOne({
       _id: id,
-      teacherEmail: auth.email, archivedAt: null,
+      ...auth.scope, archivedAt: null,
     });
 
     if (!student) {
@@ -93,22 +95,23 @@ export async function PATCH(
     }
     if (body.progressVersion === undefined) return jsonError("Sayfayı yenileyin.", 409);
     const filter = {
-      _id: id, teacherEmail: auth.email,
-      ...versionFilter(body.progressVersion),
+      _id: id, $and: [auth.scope, versionFilter(body.progressVersion)],
     };
     const conflict = () => jsonError("Kayıt değişti. Güncel verileri yükleyin.", 409);
     await connectMongo();
     const current = await Student.findOne(filter);
     if (!current) return conflict();
     const changes = prepareChange(current.toObject({ flattenMaps: true }), body, updateFields);
-    const student = await Student.findOneAndUpdate(
+    const write = (session?: ClientSession) => Student.findOneAndUpdate(
       filter,
       { $set: changes, $inc: { progressVersion: 1 } },
-      { returnDocument: "after", timestamps: !body.renewReportLink, runValidators: true },
-    );
+      { returnDocument: "after", timestamps: !body.renewReportLink, runValidators: true, session },
+    ).exec();
+    const student = body.archive === false ? await withStudentSlot(auth, write) : await write();
     if (!student) return conflict();
     return NextResponse.json(student.toObject({ flattenMaps: true }));
   } catch (error) {
+    if (error instanceof QuotaError) return jsonError(error.message, 403);
     if (error instanceof StudentChangeError) return jsonError(error.message, 400);
     if (isMongoCastError(error)) return jsonError("Geçersiz kayıt.", 400);
     console.error("Öğrenci güncellenemedi", error instanceof Error ? error.name : "Hata");
@@ -143,9 +146,8 @@ export async function DELETE(
     // Check ownership, state and revision in the same write.
     const result = await Student.deleteOne({
       _id: id,
-      teacherEmail: auth.email,
       ...target,
-      ...versionFilter(confirmation.progressVersion),
+      $and: [auth.scope, versionFilter(confirmation.progressVersion)],
     });
     if (result.deletedCount !== 1) {
       return jsonError("Kayıt veya onay bilgisi eşleşmedi. Sayfayı yenileyin.", 409);

@@ -53,7 +53,7 @@ try {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 8000 });
   for (const { id, name, email } of devTeachers) {
     const staff = await Staff.findOneAndUpdate({ email },
-      { $setOnInsert: { name, roles: ["teacher"] } },
+      { $setOnInsert: { name, roles: ["teacher"], plan: "pro" } },
       { upsert: true, returnDocument: "after", timestamps: false });
     if (!staff.roles.includes("teacher") || staff.roles.includes("admin")) {
       throw new Error("Test hesabının rolü uygun değil.");
@@ -61,7 +61,7 @@ try {
     for (const [index, studentName] of names[id].entries()) {
       const _id = createHash("sha256").update(email + ":" + index).digest("hex").slice(0, 24);
       const data = sample(studentName, index);
-      const student = new Student({ _id, teacherEmail: email, ...data });
+      const student = new Student({ _id, teacherId: staff._id, teacherEmail: email, ...data });
       await student.validate();
       const now = new Date();
       await Student.updateOne({ _id, teacherEmail: email },

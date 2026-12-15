@@ -1,5 +1,7 @@
 "use client";
 
+import PlanUsage from "@/components/PlanUsage";
+
 import { useAndroidBack } from "@/components/ui/useAndroidBack";
 
 import { useSearchParams } from "next/navigation";
@@ -353,6 +355,7 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
         <section className={card + " space-y-3 p-5"}>
           <h2 className="font-bold">{data?.user?.name || "Öğretmen"}</h2>
           <p className="break-all text-sm text-slate-600">{data?.user?.email}</p>
+          <PlanUsage />
           {data?.user?.isAdmin && (
             <Link href="/admin" className="btn-secondary">
               Yönetici paneli

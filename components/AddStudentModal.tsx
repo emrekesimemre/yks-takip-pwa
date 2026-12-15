@@ -108,10 +108,6 @@ function StudentForm({
 
       onClose();
     } catch (error) {
-      console.error(
-        isEditMode ? "Öğrenci güncellenemedi:" : "Öğrenci eklenemedi:",
-        error,
-      );
       toast.error(
         error instanceof Error
           ? error.message

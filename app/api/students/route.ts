@@ -1,3 +1,4 @@
+import { QuotaError, withStudentSlot } from "@/lib/quotas";
 import { NextResponse } from "next/server";
 import { jsonError, readJsonBody } from "@/lib/api";
 import { requireTeacherSession } from "@/lib/api-auth";
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
       });
     });
 
-    const newStudent = await Student.create({
+    const data = {
       name: parsed.data.name,
       grade: parsed.data.grade,
       field: parsed.data.field,
@@ -47,6 +48,7 @@ export async function POST(req: Request) {
       parentEmail,
       parentPhone: parsed.data.parentPhone ?? "",
       notes: parsed.data.notes,
+      teacherId: auth.teacherId,
       teacherEmail: auth.email,
       topics: initialTopics,
       weeklySelectedTopics: [],
@@ -55,10 +57,16 @@ export async function POST(req: Request) {
       weeklySolvedQuestionsByCourse: {},
       weeklySolvedQuestionsByTopic: {},
       mockExams: [],
+    };
+    const newStudent = await withStudentSlot(auth, async session => {
+      const student = new Student(data);
+      await student.save({ session });
+      return student.toJSON();
     });
 
-    return NextResponse.json(newStudent.toJSON(), { status: 201 });
+    return NextResponse.json(newStudent, { status: 201 });
   } catch (error) {
+    if (error instanceof QuotaError) return jsonError(error.message, 403);
     console.error("Öğrenci eklenirken hata:", error);
     return jsonError("Öğrenci eklenirken hata oluştu.", 500);
   }
@@ -70,7 +78,7 @@ export async function GET() {
     if (!auth.ok) return auth.response;
     await connectMongo();
 
-    const students = await Student.find({ teacherEmail: auth.email }).select("-weeklyHistory -pastYears -changes -reportToken -meetings.note").sort({
+    const students = await Student.find(auth.scope).select("-weeklyHistory -pastYears -changes -reportToken -meetings.note").sort({
       createdAt: -1,
     });
     return NextResponse.json(students, { status: 200 });

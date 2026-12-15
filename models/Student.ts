@@ -87,6 +87,7 @@ const StudentSchema = new Schema(
       default: "",
     },
     target: { type: String, trim: true, maxlength: 80 },
+    teacherId: { type: Schema.Types.ObjectId, ref: "Staff", index: true },
     teacherEmail: {
       type: String,
       required: true,

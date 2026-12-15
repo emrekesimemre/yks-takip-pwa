@@ -1,3 +1,4 @@
+import PrivacyNotice from "@/components/PrivacyNotice";
 import { devLoginEnabled, devTeachers } from "@/lib/dev-login";
 import DevLogin from "@/components/DevLogin";
 import { getServerSession } from "next-auth";
@@ -116,10 +117,11 @@ export default async function Home() {
                   <DevLogin teachers={devTeachers.map(({ id, name }) => ({ id, name }))} />
                 )}
                 <p className="text-xs text-slate-400 text-center">
-                  Sadece yetkilendirilmiş hesaplar giriş yapabilir.
+                  İlk Google girişinizde ücretsiz öğretmen hesabınız oluşturulur.
                 </p>
               </>
             )}
+            <PrivacyNotice />
           </div>
         </div>
       </main>

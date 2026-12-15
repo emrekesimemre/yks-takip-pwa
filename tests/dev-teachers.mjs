@@ -25,6 +25,8 @@ async function login(teacher) {
 
 const home = await (await fetch("http://localhost:3000")).text();
 assert.ok(home.includes("Geliştirici Modu"));
+assert.ok(home.includes("Gizlilik ve KVKK Aydınlatma Notu"));
+assert.ok(home.includes("mentorapp.destek@gmail.com"));
 for (const { name } of devTeachers) assert.ok(home.includes(name));
 await login("unknown");
 const sessions = [];
@@ -36,6 +38,10 @@ for (const { id, email } of devTeachers) {
   assert.equal((await request("/dashboard")).status, 200);
   const list = await (await request("/api/students")).json();
   assert.ok(list.length >= 3 && list.every(s => s.teacherEmail === email));
+  assert.ok(user.staffId && list.every(s => s.teacherId === user.staffId));
+  const profile = await (await request("/api/profile")).json();
+  assert.equal(profile.plan, "pro");
+  assert.equal(profile.activeStudents, list.filter(s => !s.archivedAt).length);
   const samples = list.filter(s => s.weeklySelectedTopics.length &&
     ["TYT", "AYT"].every(type => s.mockExams.some(e => e.type === type)));
   assert.ok(samples.length >= 3);

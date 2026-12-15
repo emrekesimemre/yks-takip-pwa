@@ -44,7 +44,7 @@ export async function POST(
     await connectMongo();
     const student = await Student.findOne({
       _id: id,
-      teacherEmail: auth.email,
+      ...auth.scope,
       archivedAt: null,
     });
     if (!student) {
