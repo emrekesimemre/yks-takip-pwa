@@ -57,3 +57,4 @@ public/fallback-*.js.map
 # Local PDFs outside the application
 /YKS-Takip-Kullanim-Kilavuzu.pdf
 /kudus-benim-ayraclar/*.pdf
+/mobile/node_modules/
