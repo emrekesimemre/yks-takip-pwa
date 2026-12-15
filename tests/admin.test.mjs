@@ -13,6 +13,7 @@ const net = load("utils/deneme", {
 
 function routes(email, students = []) {
   const auth = load("lib/api-auth", {
+    "@/lib/accounts": {},
     "next-auth": {
       getServerSession: async () => (email ? { user: { email } } : null),
     },

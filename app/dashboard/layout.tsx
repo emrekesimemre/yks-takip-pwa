@@ -29,7 +29,7 @@ export default async function DashboardLayout({
   }
 
   return (
-    <div className="min-h-screen app-bg overflow-x-hidden flex flex-col">
+    <div className="min-h-screen app-bg overflow-x-hidden flex flex-col max-md:has-[.mobile-dashboard]:pb-[calc(4rem+env(safe-area-inset-bottom))]">
       <AppHeader
         userName={session.user?.name}
         isAdmin={isAdmin}

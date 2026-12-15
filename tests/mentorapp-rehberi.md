@@ -2,7 +2,25 @@
 
 Bu rehberle bir öğretmenin haftasını baştan sona deneyebilirsin. Önce hayalî öğrenciler oluşturacak, sonra ödev verecek, deneme sonuçlarını inceleyecek ve bir velinin ne göreceğini kontrol edeceksin. Son olarak sınıf değişikliğini ve arşivlemeyi kontrol edeceksin.
 
-**İlk turda Gemini anahtarı, gerçek öğrenci karnesi veya ücretli bir hizmet gerekmiyor.** Örnek karne uygulamanın içinde hazır. Gerçek tarama ayrı ve isteğe bağlı bir bölümde.
+**İlk turda Gemini anahtarı, gerçek öğrenci karnesi veya ücretli bir hizmet gerekmiyor.** Örnek karne yalnızca yerel geliştirme sürümünde bulunur. Gerçek tarama ayrı ve isteğe bağlı bir bölümde.
+
+## Yerel geliştirmede iki öğretmenle hızlı deneme
+
+Node 22.15 veya üzeriyle proje kökünde çalış. `.env.local` içinde geliştirme veritabanı ve `ENABLE_DEV_LOGIN=true` ayarlı olmalı. Bu hesaplar şifresizdir. Sunucuyu yalnızca kendi bilgisayarında aç.
+
+1. `npm run seed:dev` ile test hesaplarını ve altı öğrenciyi ekle. Tekrar çalıştırmak mevcut kayıtları sıfırlamaz.
+2. `npm run dev -- --hostname 127.0.0.1 --port 3000` ile sunucuyu başlat. Android için [mobil kurulum adımlarını](../mobile/README.md) izle.
+3. [Giriş ekranında](http://localhost:3000) **Geliştirici Modu** bölümünden A ile gir. Deniz, Ece ve Can'ın programlarını ve denemelerini incele. Çıkış yapıp B ile gir. Ada, Mert ve Duru'yu görmelisin.
+4. Örnek planları değiştirmeden önce ikinci terminalde `node tests/dev-teachers.mjs` çalıştır. Test iki oturum açar ve karşılıklı öğrenci okuma ve güncelleme isteklerinin reddedildiğini kontrol eder.
+5. Kapatmak için `ENABLE_DEV_LOGIN=false` yap ve sunucuyu yeniden başlat.
+
+## Faz 2.1 mobil kontrolleri
+
+1. **Öğrenciler** bölümünden bir öğrenciye gir. Alt menüde Öğrenciler seçili kalmalı. Genel konu yüzdesi ve haftalık soru hedefi ayrı görünmeli. 120 soru hedefi ve 80 çözüm için haftalık oran %67, kalan 40 sorudur.
+2. **Denemeler → Yeni Deneme Ekle → TYT → Hızlı giriş** bölümünde doğru, yanlış ve boş sayılarını Türkçe için 30/8/2, Matematik için 25/10/5, Sosyal için 15/4/1 ve Fen için 12/6/2 gir. Toplam 75 net olmalı. Fen boşunu 1 yapınca eksik soru uyarısı çıkmalı.
+3. **Detaylı giriş** seçeneğinde önce iptal et ve sayıların korunduğunu kontrol et. Sonra geçişi onayla. Türkçe ve Matematik korunmalı. Alt dersleri girip hızlı görünüme dönünce Sosyal ve Fen otomatik toplanmalı. Alt dersleri değiştirmek için detaylı görünüme dön.
+4. **Deneme Karnesi (PDF)** ekranında ders, net ve doğru/yanlış/boş bilgileri yatay kaydırma olmadan görünmeli. Kapatınca alt menü geri gelmeli.
+5. **Haftalık Program → PDF / Yazdır** ile önizlemeyi aç. Android’de **PDF kaydet**, **Paylaş** ve **Yazdır** seçeneklerini ayrı ayrı dene. Test için kaydetmeden, paylaşmadan ve yazdırmadan geri dönmen yeterli.
 
 ## Nereden başlayayım?
 
@@ -24,8 +42,7 @@ Her bölümdeki **Beklenen sonuç** satırını ekranda gördüğünle karşıla
 | Hedef, çözülen ve hafta geçmişi | Verdiğin ödevle öğrencinin yaptığı çalışmayı karşılaştırır, önceki haftaları Excel’de inceleyebilirsin. | 3 |
 | Öğrenci ve veli görüşmeleri | Kiminle, ne zaman, ne konuştuğunu hatırlarsın. Bu notlar veli raporunda görünmez. | 4 |
 | Karne kontrol ekranı | Okunan dersleri, sayıları ve konu eşleşmelerini kaydetmeden düzeltebilirsin. | 6, 14 |
-| Tekrarlayan eksikler ve ödev önerisi | Yanlış ile boşu ayrı görür, kaç soru vereceğine kendin karar verirsin. | 7 |
-| Ödev öncesi ve sonrası karşılaştırma | Aynı konudaki sonraki ölçümün nasıl değiştiğini görürsün. | 7 |
+| Hedefi eksik | Haftalık soru hedefine henüz ulaşmayan öğrencileri süzersin. | 7 |
 | Öğretmen değerlendirmesi | Hazır taslağı kendi sözlerinle düzenler, paylaşmak istediğin metni veli raporuna eklersin. | 8 |
 | Süreli veli bağlantısı | Bir raporun ne kadar süre açılacağını belirler, eski bağlantıyı yenileyerek kapatırsın. | 8 |
 | Öğretmen için Excel | Bir öğrencinin çalışmalarını, yazılılarını ve görüşmelerini tek dosyada toplarsın. | 9, 12 |
@@ -81,7 +98,7 @@ Uygulama bilgisayarında zaten açık ve doğru ortam kontrol edildiyse doğruda
 |---|---|---|---|
 | TEST Ada | 12. sınıf, Sayısal | Tıp | Ödev, görüşme, yazılı, rapor ve arşivleme |
 | TEST Bora | 10. sınıf | Dil öğrenmek | Boş plan, farklı sınıf ve kayıtların karışmaması |
-| TEST Deniz | 12. sınıf, Sayısal | Mühendislik | Karne okuma ve ödev önerileri |
+| TEST Deniz | 12. sınıf, Sayısal | Mühendislik | Karne okuma ve haftalık hedef |
 
 - [ ] **Beklenen sonuç** — Üç öğrenci ayrı kartlarda görünür. Ada’nın bilgileri Bora ve Deniz’e taşınmaz. Sayfayı yenilediğinde üç kayıt da kalır.
 
@@ -173,7 +190,7 @@ Uygulama bilgisayarında zaten açık ve doğru ortam kontrol edildiyse doğruda
 
 4. **+ Konu** düğmesine bas. Ders olarak **Geometri**, konu olarak **Çemberde Açı** yaz. 1 soru, 0 doğru, 1 yanlış, 0 boş gir. Kendiliğinden “Doğruda Açı” seçilmemeli.
 5. **Müfredatta ara ve listeden seç** alanından bir konu seç. Eşleşme adının değiştiğini gör. Sonra **Özgün adı kullan** düğmesine bas. Çemberde Açı adı korunmalı.
-6. **Yalnızca Çemberde Açı** satırında **Ödev ver** kutusunu işaretle. Sözcükte Anlam seçilmesin. İsim kontrolünü ve “Ders ve konu sayılarını belgeyle karşılaştırdım” kutusunu onayla. **Kaydet · 1 ödev** düğmesine bas.
+6. **Yalnızca Çemberde Açı** satırında **Ödev ver** kutusunu işaretle. Sözcükte Anlam seçilmesin. İsim kontrolünü ve “Ders ve konu sayılarını belgeyle karşılaştırdım” kutusunu onayla. **Kaydet · 1 ödev** düğmesine bas. Örnek karne kısmi olduğu için **Eksik kaydet** seçeneğini onayla.
 7. Yenile. Kaydettiğin denemeyi açıp konularına bak. Ardından **Haftalık Plan** bölümüne geç.
 8. Aynı hazır karneyi tekrar aç. Aynı tarih ve adı kullan. Tekrar kayıt uyarısını görüp pencereyi kapat. Kaydetmeden kapatma sorusu çıkarsa onayla.
 
@@ -182,34 +199,18 @@ Uygulama bilgisayarında zaten açık ve doğru ortam kontrol edildiyse doğruda
 ### Ek konuların soru sayısını kontrol et
 
 1. Deniz’in **Genel İlerleme → Ek konular** bölümünde Çemberde Açı için **25** soru gir. Kaydı bekle ve sayfayı yenile.
-2. **Deneme Analizi → Konu analizi ve program önerisi** bölümünde bu konuda “Çalışma kaydı yok” yazmamalı.
+2. **Genel İlerleme** ekranında 25 sorunun korunduğunu doğrula.
 3. Gelişim raporunu aç. **Ek konular** satırında 25 soru görünmeli. Başka soru girmediysen toplam da 25 olmalı.
 4. **Excel indir** ile dosyayı aç. Konu adı ve 25 soru hem konu listesinde hem haftalık kayıtta olmalı. Noktalı adları denemek için 6. bölümdeki örneği ayrı bir test öğrencisiyle tekrarlarken konuya **2. derece** yaz ve **Özgün adı kullan** seç. Excel’de **2%2E derece** yazmamalı.
 
-## 7. Hangi konu tekrar ediyor? Verilen ödevden sonra ne değişti?
+## 7. Haftalık hedefi kimler tamamlamadı?
 
-Bu bölümde Deniz’in bir önceki denemesini kullanacağız. **Sözcükte Anlam** konusunda ilk ölçüm 4 soruda 2 doğru, yani %50 idi.
+1. Bir test öğrencisine haftalık 30 soru hedefi ver. Bu hafta çözülen soru sayısını 24 yap.
+2. Öğrenci detayındaki haftalık hedefi masaüstünde ve 375 px genişlikte karşılaştır. İkisinde de %80, 24 / 30 soru ve 6 soru kaldı bilgisini görmelisin.
+3. Masaüstünde **Bu haftanın özeti → Hedefi eksik** kartını, mobilde **Özet → Hedefi eksik** kartını aç. Bu öğrencinin iki listede de göründüğünü kontrol et.
+4. Çözülen sayısını 30 yapıp listeleri tekrar aç.
 
-1. **Deniz → Deneme Analizi → Konu analizi ve program önerisi** satırını genişlet. Gerekirse **TYT** filtresini seç.
-2. Sözcükte Anlam satırında **1 yanlış, 1 boş** görmelisin. Öneri kutusunu işaretle. Hedef sayısını **30** yap.
-3. **Seçilenleri plana ekle** düğmesine basıp önce iptal et. Haftalık planda bu konu oluşmamalı. Tekrar seç, hedefi 30 yap ve bu kez onayla.
-4. **Genel İlerleme → Türkçe** kartında Sözcükte Anlam için **Bu hafta çözülen** alanına **24** gir. Kaydı bekle ve **Haftalık Plan → Haftayı Sıfırla** düğmesine bas. Kapanış tarihi bugün olur.
-5. Öneri ekranına dön. Sonraki sınav yapılmadığı için **Sonra** kısmında “ölçüm yok” yazmalı.
-6. Kapanıştan sonraki gün **Yeni Deneme Ekle** ile **Deniz TYT 2** adında yeni bir TYT oluştur. Tek oturumda test ediyorsan bu adımı ertesi güne bırak. Bugünün tarihiyle girilen sınav karşılaştırmaya dahil edilmez.
-7. **Ders Netleri** sekmesinde Türkçe için **32 doğru, 4 yanlış, 4 boş** gir. **Konu Analizi** sekmesinde **Türkçe → Sözcükte Anlam** seç. 3 doğru, 0 yanlış, 1 boş gir. **Listeye Ekle** ve ardından **Kaydet** düğmelerine bas.
-8. Konu önerisini tekrar aç ve aşağıdaki sonuçları karşılaştır.
-
-| Kontrol | Beklenen |
-|---|---|
-| Eksik görülen deneme sayısı | 2/2 |
-| Yanlış ve boş toplamı | 1 yanlış, 2 boş |
-| Kapanan ödev | 24/30 soru |
-| Önceki ve sonraki doğru oranı | %50 → %75 |
-| Değişim | +25 yüzde puanı |
-
-- [ ] **Beklenen sonuç** — Sonuçlar tabloyla uyumlu. İkinci sınavı ertesi güne bıraktıysan bu kutuyu henüz işaretleme.
-
-**Nasıl yorumlanır?** Sistem aynı türdeki son beş denemeyi inceler. Bir konuda sonuç girilmemişse onu yanlış saymaz. “Çalışma kaydı yok” ifadesi uygulamada çalışma bulunmadığını anlatır. Öğrenci başka yerde çalışmış olabilir. Sınav zorluğu da sonucu etkilediğinden artışın tek sebebinin ödev olduğunu varsayma.
+- [ ] **Beklenen sonuç** — İki listede de aynı öğrenciler var. Hedefi olmayanlar, tamamlayanlar ve arşivdekiler görünmüyor.
 
 ## 8. Veli ne görecek? Öğretmene özel ne kalacak?
 
@@ -221,9 +222,9 @@ Bu bölümde Deniz’in bir önceki denemesini kullanacağız. **Sözcükte Anla
 | Görüşmeler | `VELİ-ÖZEL-77` | Hayır |
 | Veli raporuna kaydedilen değerlendirme | `PAYLAŞ-ADA-10` | Evet |
 
-1. **Deneme Analizi → TYT → Konu analizi ve program önerisi** bölümünü aç. Taslağı oku. Gerekirse **Taslağı yenile** ile yeniden oluştur. Taslak en son üç sınavın netlerini kullanabilir.
-2. Metni “PAYLAŞ-ADA-10 — Bu hafta Türkçe tekrarı yapalım.” olarak değiştir. Kaydetmeden **Gelişim Raporu (PDF)** ekranına bak. Yeni cümle görünmemeli.
-3. Raporu kapat. Gerekirse cümleyi yeniden yaz. **Veli raporuna kaydet** düğmesine bas ve onayla. Bu işlem aktif veli bağlantısındaki metni de değiştirir.
+1. **Deneme Analizi → TYT** filtresini seç. **Gelişim Raporu (PDF)** penceresini aç. Mobilde bu düğme **Öğrenci işlemleri** altında. Taslağı oku. Gerekirse **Taslağı yenile** ile yeniden oluştur. Taslak en son üç sınavın netlerini kullanabilir.
+2. Metni “PAYLAŞ-ADA-10 — Bu hafta Türkçe tekrarı yapalım.” olarak değiştir. Kaydetmeden aşağıdaki rapor önizlemesine bak. Yeni cümle görünmemeli.
+3. **Veli raporuna kaydet** düğmesine bas ve onayla. Bu işlem aktif veli bağlantısındaki metni de değiştirir.
 4. **Gelişim Raporu (PDF)** ekranını tekrar aç. **PDF İndir** ile dosyayı aç. Tablodaki üç ifadeyi kontrol et. Öğretmenin özel notları görünmemeli.
 5. **Yeni bağlantı süresi** alanında **1 gün** seç. **Link Oluştur ve Kopyala** düğmesine bas.
 6. Chrome’da sağ üstteki üç noktadan **Yeni gizli pencere** aç. Kopyalanan adresi aynı bilgisayarda adres çubuğuna yapıştırıp Enter’a bas. Böylece öğretmen oturumun olmadan velinin ekranını görürsün. Bu pencereyi açık bırak.
@@ -377,3 +378,11 @@ Tarih ve saat =
 ```
 
 Örneğin “3. bölüm, 3. adım. TEST Ada’da ikinci konuyu kaldırdım. Hedefin 20 olmasını bekledim. Ekranda 50 kaldı. Sayfayı yenileyince 20 oldu.” Bu kadar bilgi sorunu tekrar denemek için iyi bir başlangıçtır. Görsel eklersen e-posta, öğrenci bilgileri, anahtarlar ve rapor adreslerini kapat.
+
+## Faz 3 hesap ve kota kontrolü
+
+- Mobilde **Profil** sekmesini, masaüstünde sağ üstteki öğretmen adını aç. Test öğretmenleri A ve B mevcut hesapları temsil eder ve Pro kullanır.
+- Daha önce kayıtlı olmayan doğrulanmış bir Google hesabıyla giriş yaptığında ücretsiz planda 3 aktif öğrenci ve 30 günde 6 başarılı AI taraması hakkı görünür. Dördüncü öğrencide Pro uyarısını kontrol et. Birini arşivleyince yer açılır. Yerini doldurduğunda arşivden geri yükleme de sınıra takılır.
+- Tarama hakları kayıt anından itibaren 30 günde bir yenilenir. Başarısız taramalar kotadan düşmez. Manuel deneme girişi tarama hakkı kullanmaz.
+- Node 22.15+ ile `node --test tests/*.test.mjs` çevrimdışı testleri çalıştırır. `node tests/dev-commercial.mjs` yalnızca geliştirme veritabanında geçici hesaplar oluşturur, eşzamanlı istekleri ve sahipliği sınar, sonra bu kayıtları temizler. Google profilini ve Gemini yanıtını taklit eder. Veritabanı eşzamanlı öğrenci ekleme için MongoDB transaction desteğine sahip olmalıdır.
+- Yerel sunucu çalışırken `node tests/dev-teachers.mjs` gerçek geliştirme oturumlarıyla profil ve karşılıklı erişim kontrollerini yapar.

@@ -58,6 +58,7 @@ export default function GeneralProgressTab({
     ),
   );
   const examSections = Object.keys(studentCurriculum);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -90,7 +91,7 @@ export default function GeneralProgressTab({
   return (
     <div>
       {examSections.length > 1 && (
-        <div className="inline-flex p-1 bg-slate-100 rounded-xl mb-6">
+        <div className="inline-flex max-md:flex-wrap p-1 bg-slate-100 rounded-xl mb-6">
           {examSections.map((exam) => (
             <button
               key={exam}
@@ -154,6 +155,8 @@ export default function GeneralProgressTab({
                 activeExam,
                 courseName,
               );
+              const key = getCourseKey(activeExam, courseName);
+              const open = !!query || expanded === key;
               const visibleTopics = query
                 ? courseTopics.filter((topic) =>
                     topic.title.toLowerCase().includes(query),
@@ -171,7 +174,15 @@ export default function GeneralProgressTab({
                   className="rounded-xl border border-slate-100 bg-slate-50/50 p-4 hover:border-blue-100 hover:bg-white transition-all"
                 >
                   <div>
-                    <div className="flex justify-between items-center mb-2">
+                    <button type="button" disabled={!!query} aria-expanded={open}
+                      onClick={() => setExpanded(open ? null : key)}
+                      className="md:hidden flex items-center justify-between text-left gap-2 min-h-12 w-full mb-2">
+                      <span className="font-bold">{courseName}
+                        <span className="block text-xs text-blue-700">{progress.completed}/{progress.total} konu · {solvedCount} soru</span>
+                      </span>
+                      {!query && <span className="text-xl text-blue-700">{open ? "−" : "+"}</span>}
+                    </button>
+                    <div className="max-md:hidden flex justify-between items-center mb-2">
                       <h3 className="font-bold text-base text-slate-800">
                         {courseName}
                       </h3>
@@ -190,15 +201,17 @@ export default function GeneralProgressTab({
                     <p className="text-xs text-slate-400 mb-3">
                       %{progress.percentage} tamamlandı
                     </p>
+                    <div className="max-md:hidden">
                     <CourseSolvedQuestionsInput
                       label="Toplam çözülen soru"
                       value={solvedCount}
                       onChange={() => {}}
                       disabled
                     />
+                    </div>
                   </div>
 
-                  <div className="space-y-1 mt-4 max-h-64 overflow-y-auto pr-1">
+                  <div className={`space-y-1 mt-4 md:max-h-64 md:overflow-y-auto md:pr-1 ${open ? "" : "max-md:hidden"}`}>
                     {visibleTopics.map((topic) => {
                       const isCompleted = getTopicProgress(topic.id);
                       const topicSolved = getTopicSolvedCount(
@@ -222,17 +235,18 @@ export default function GeneralProgressTab({
                                 : "hover:bg-white border border-transparent hover:border-slate-100"
                           }`}
                         >
-                          <label className="relative mt-0.5 shrink-0 cursor-pointer">
+                          <label className="relative mt-0.5 shrink-0 cursor-pointer max-md:flex max-md:items-center max-md:gap-2 max-md:min-h-11 max-md:w-full">
                             <input
                               type="checkbox"
                               checked={isCompleted}
                               onChange={() =>
                                 onToggleCompletion(topic.id, !isCompleted)
                               }
-                              className="sr-only"
+                              aria-label={topic.title}
+                              className="sr-only peer"
                             />
                             <div
-                              className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-all ${
+                              className={`w-4 h-4 max-md:size-6 shrink-0 peer-focus-visible:ring-2 rounded border-2 flex items-center justify-center transition-all ${
                                 isCompleted
                                   ? "bg-green-500 border-green-500"
                                   : isWorking
@@ -244,10 +258,11 @@ export default function GeneralProgressTab({
                                 <FiCheck className="text-white text-[10px]" />
                               )}
                             </div>
+                            <span className={`md:hidden text-sm ${isCompleted ? "line-through text-slate-500" : ""}`}>{topic.title}</span>
                           </label>
                           <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
                             <span
-                              className={`text-sm leading-snug ${
+                              className={`max-md:hidden text-sm leading-snug ${
                                 isCompleted
                                   ? "line-through text-slate-400"
                                   : isWorking

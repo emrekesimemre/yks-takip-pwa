@@ -18,6 +18,20 @@ const approval = {
   progressVersion: 7,
 };
 
+const { studentScope } = load("lib/accounts", {
+  "@/lib/mongo": {}, "@/lib/staff": {}, "@/lib/plans": {},
+  "@/models/Student": {}, "@/models/Staff": {},
+});
+function matches(row, filter) {
+  return Object.entries(filter).every(([key, value]) => {
+    if (key === "$and") return value.every(part => matches(row, part));
+    if (key === "$or") return value.some(part => matches(row, part));
+    if (value === null) return row[key] == null;
+    if (value instanceof Date) return row[key]?.getTime() === value.getTime();
+    return row[key] === value;
+  });
+}
+
 function setup(user = email) {
   const calls = [];
   const auth = load("lib/api-auth", {
@@ -25,7 +39,11 @@ function setup(user = email) {
       getServerSession: async () => (user ? { user: { email: user } } : null),
     },
     "@/lib/api": api,
-    "@/lib/auth": { isTeacherEmail: async (address) => address === email },
+    "@/lib/auth": {},
+    "@/lib/accounts": {
+      studentScope,
+      lookupTeacher: async address => address === email ? { email, teacherId: "owner" } : null,
+    },
   });
   const record = {
     _id: id,
@@ -37,6 +55,7 @@ function setup(user = email) {
   const { DELETE } = load("app/api/students/[id]/route", {
     "next/server": server,
     "@/lib/student-changes": {},
+    "@/lib/quotas": { QuotaError: class extends Error {} },
     "@/lib/api": api,
     "@/lib/api-auth": auth,
     "@/lib/student-payload": payload,
@@ -46,13 +65,7 @@ function setup(user = email) {
       default: {
         deleteOne: async (filter) => {
           calls.push(filter);
-          const index = students.findIndex((row) =>
-            Object.entries(filter).every(([key, value]) =>
-              value instanceof Date
-                ? row[key]?.getTime() === value.getTime()
-                : row[key] === value,
-            ),
-          );
+          const index = students.findIndex(row => matches(row, filter));
           if (index < 0) return { deletedCount: 0 };
           students.splice(index, 1);
           return { deletedCount: 1 };
@@ -100,6 +113,7 @@ test("active, foreign, changed or rearchived students survive stale deletion att
     { archivedAt: null },
     { teacherEmail: "another@example.invalid" },
     { progressVersion: 8 },
+    { teacherId: "another" },
     { archivedAt: new Date("2026-12-15T10:00:00Z") },
   ]) {
     const { remove, students, record } = setup();
@@ -112,7 +126,11 @@ test("active, foreign, changed or rearchived students survive stale deletion att
 test("one atomic delete removes only the confirmed archived record", async () => {
   const { remove, calls, students, record } = setup();
   assert.equal((await remove()).status, 204);
-  assert.deepEqual(calls, [record]);
+  assert.equal(calls.length, 1);
+  const { teacherEmail, progressVersion, ...target } = record;
+  assert.deepEqual(calls[0], {
+    ...target, $and: [{ $or: [{ teacherId: "owner" }, { teacherId: null, teacherEmail }] }, { progressVersion }],
+  });
   assert.equal(students.length, 1);
   assert.notEqual(students[0]._id, id);
   assert.equal((await remove()).status, 409);
@@ -141,6 +159,7 @@ test("direct deletion checks the name, owner, active state and revision", async 
     { teacherEmail: "other@example.invalid" },
     { archivedAt: new Date(approval.archivedAt) },
     { progressVersion: 8 },
+    { teacherId: "another" },
   ]) {
     const { record, students, remove } = setup();
     Object.assign(record, { name: direct.confirmedName, archivedAt: null }, changes);
@@ -155,7 +174,11 @@ test("direct deletion removes only the selected active student even with identic
     Object.assign(student, { name: direct.confirmedName, archivedAt: null });
   }
   assert.equal((await remove(direct)).status, 204);
-  assert.deepEqual(calls, [record]);
+  assert.equal(calls.length, 1);
+  const { teacherEmail, progressVersion, ...target } = record;
+  assert.deepEqual(calls[0], {
+    ...target, $and: [{ $or: [{ teacherId: "owner" }, { teacherId: null, teacherEmail }] }, { progressVersion }],
+  });
   assert.equal(students.length, 1);
   assert.notEqual(students[0]._id, id);
   assert.equal((await remove(direct)).status, 409);

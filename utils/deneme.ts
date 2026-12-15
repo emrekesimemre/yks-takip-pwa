@@ -261,12 +261,7 @@ export function getExamTrend(exams: MockExam[]): {
 
 export function createEmptyCourseResults(type: string): MockExamCourseResult[] {
   const defs = denemeCoursesByType[type] ?? [];
-  const filtered =
-    type === "TYT"
-      ? defs.filter((c) => c.key !== "TYT-Sosyal" && c.key !== "TYT-Fen")
-      : defs;
-
-  return filtered.map((c) => ({
+  return defs.map((c) => ({
     courseKey: c.key,
     courseName: c.name,
     correct: 0,

@@ -1,9 +1,11 @@
 "use client";
 
+import FieldSelect from "@/components/ui/FieldSelect";
+
 import { showFormError } from "@/utils/form-toast";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ConfirmProvider";
-import { examError } from "@/utils/exam-checks";
+import { count, examError, incompleteTyt, tytGroups, tytSummary } from "@/utils/exam-checks";
 import { todayTR } from "@/utils/academic";
 import AnimatedModal from "@/components/ui/AnimatedModal";
 import {
@@ -160,9 +162,27 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
   const [courses, setCourses] = useState<MockExamCourseResult[]>(
     initial.courses,
   );
+  const [quick, setQuick] = useState(() => !exam || exam.courses.some(c =>
+    tytGroups.some(([parent]) => parent === c.courseKey) && count(c)));
   const [topics, setTopics] = useState<MockExamTopicResult[]>(initial.topics);
 
   const courseDefs = useMemo(() => denemeCoursesByType[type] ?? [], [type]);
+
+  const displayedDefs = type !== "TYT" ? courseDefs : courseDefs.filter(def => {
+    const group = tytGroups.find(keys => keys.includes(def.key));
+    return !group || (quick === (group[0] === def.key));
+  });
+  const warning = incompleteTyt(type, courses);
+  async function switchMode(nextQuick: boolean) {
+    if (nextQuick === quick) return;
+    const hasTotals = courses.some(c => count(c) && tytGroups.some(([parent]) => parent === c.courseKey));
+    if (!nextQuick && hasTotals) {
+      if (!await ask("Elle girilen Sosyal ve Fen toplamları alt derslere dağıtılamaz. Bu toplamları temizleyip detaylı girişe geçmek istiyor musunuz?", "Temizle ve geç", true)) return;
+      setCourses(rows => rows.map(c => tytGroups.some(([parent]) => parent === c.courseKey)
+        ? { ...c, correct: 0, wrong: 0, empty: 0 } : c));
+    }
+    setQuick(nextQuick);
+  }
 
   // Konu ekleme için ders seçenekleri (Mevcut deneme dersleri + Geometri)
   const topicCourseOptions = useMemo(() => {
@@ -199,6 +219,7 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
       !(await ask("Tür değişince girilen ders sonuçları ve konu analizi temizlenecek. Devam edilsin mi?", "Türü değiştir", true))) return;
     setTopics([]);
     setType(newType);
+    setQuick(true);
     setCourses(createEmptyCourseResults(newType));
     const nextDefs = denemeCoursesByType[newType] || [];
     if (nextDefs.length > 0) {
@@ -314,6 +335,7 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
 
     const issue=examError({id:exam?.id??"",name,date,type,courses:filledCourses,topics});
     if(issue){toast.error(issue);return;}
+    if (warning && !await ask(warning + " Yine de kaydedilsin mi?", "Eksik kaydet")) return;
     setSaving(true);
     const saved = await onSave({
       id: exam?.id ?? crypto.randomUUID(),
@@ -448,10 +470,33 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
               <p className="text-xs font-semibold text-slate-600 mb-3">
                 Ders Bazlı Doğru / Yanlış / Boş
               </p>
+              {type === "TYT" && (
+                <div className="mb-3 space-y-2">
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+                    {["Hızlı giriş", "Detaylı giriş"].map((label, i) => (
+                      <button key={label} type="button" aria-pressed={quick === (i === 0)}
+                        onClick={() => void switchMode(i === 0)}
+                        className="min-h-11 rounded-lg text-sm font-semibold aria-pressed:bg-white aria-pressed:text-blue-700">
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {!quick && tytGroups.map(([parent]) => {
+                    const row = tytSummary(courses, parent);
+                    return row && <p className="text-sm text-slate-600" key={parent}>
+                      {courseDefs.find(d => d.key === parent)?.name} · {row.correct} D / {row.wrong} Y / {row.empty} B
+                    </p>;
+                  })}
+                  {warning && <p role="status" className="text-sm text-amber-800">{warning}</p>}
+                </div>
+              )}
               <div className="space-y-3">
-                {courseDefs.map((def) => {
-                  const result =
-                    courses.find((c) => c.courseKey === def.key) || {
+                {displayedDefs.map((def) => {
+                  const stored = courses.find(c => c.courseKey === def.key);
+                  const summary = quick && type === "TYT" && tytGroups.some(([parent]) => parent === def.key)
+                    ? tytSummary(courses, def.key) : undefined;
+                  const calculated = !!summary && summary !== stored;
+                  const result = summary ?? stored ?? {
                       courseKey: def.key,
                       correct: 0,
                       wrong: 0,
@@ -487,6 +532,7 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
                           </p>
                         </div>
                       </div>
+                      {calculated && <p className="text-xs text-blue-700">Alt derslerden hesaplandı. Detaylı girişten düzenleyin.</p>}
                       <div className="grid grid-cols-3 gap-2">
                         {(["correct", "wrong", "empty"] as const).map(
                           (fieldKey) => (
@@ -502,6 +548,8 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
                                 type="number"
                                 min={0}
                                 max={def.maxQuestions}
+                                readOnly={calculated}
+                                aria-label={def.name + " " + ({ correct: "doğru", wrong: "yanlış", empty: "boş" })[fieldKey]}
                                 value={result[fieldKey] || ""}
                                 onChange={(e) =>
                                   updateCourse(
@@ -510,7 +558,7 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
                                     Number.parseInt(e.target.value, 10) || 0,
                                   )
                                 }
-                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 bg-white"
+                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm text-center bg-white"
                               />
                             </div>
                           ),
@@ -557,17 +605,13 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
                   <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                     Ders
                   </label>
-                  <select
+                  <FieldSelect
+                    label="Ders"
                     value={selectedTopicCourse}
-                    onChange={(e) => setSelectedTopicCourse(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                  >
-                    {topicCourseOptions.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(value) => setSelectedTopicCourse(value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white font-medium text-slate-700"
+                    options={topicCourseOptions.map(value => ({ value, label: value }))}
+                  />
                 </div>
 
                 {/* Konu Adı + Autocomplete */}
@@ -587,7 +631,7 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
                       }
                     }}
                     placeholder="Örn: Fonksiyonlar, Paragrafta Anlam, Basınç..."
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
                   />
                   <datalist id="topic-datalist-suggestions">
                     {suggestedTopics.map((item) => (
@@ -811,7 +855,7 @@ export default function AddMockExamModal({
   exam,
 }: Props) {
   return (
-    <AnimatedModal
+    <AnimatedModal mobilePage
       isOpen={isOpen}
       onClose={onClose}
       className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"

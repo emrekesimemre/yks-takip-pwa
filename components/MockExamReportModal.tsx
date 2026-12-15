@@ -1,5 +1,8 @@
 "use client";
 
+import { incompleteTyt } from "@/utils/exam-checks";
+import { useAndroidBack } from "@/components/ui/useAndroidBack";
+
 import { useSoftTransition } from "@/components/ui/soft-motion";
 import {
   getDenemeCourseDef,
@@ -17,7 +20,7 @@ import {
   getExamTrend,
   getWeakestCourses,
 } from "@/utils/deneme";
-import { downloadPdfBlob, generateReportPdfBlob } from "@/utils/exportPdf";
+import { androidPdf, isAndroidApp, pdfCancelled, downloadPdfBlob, generateReportPdfBlob } from "@/utils/exportPdf";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { FaWhatsapp } from "react-icons/fa";
@@ -55,6 +58,7 @@ type Props = {
 
 export default function MockExamReportModal(props: Readonly<Props>) {
   const { isOpen, onClose } = props;
+  useAndroidBack(isOpen, onClose, 50);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -123,21 +127,25 @@ function MockExamReportBody({
   });
 
   const handlePrint = () => {
-    window.print();
+    if (isAndroidApp()) void handleDownloadPdf("print");
+    else window.print();
   };
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (action: "print" | "save" = "save") => {
     if (!reportRef.current) return;
     setIsProcessingPdf(true);
     toast.info("Deneme raporu PDF olarak hazırlanıyor...");
     try {
       const { blob, file } = await generateReportPdfBlob(
         reportRef.current,
-        `${studentName}_Deneme_Raporu`,
+        studentName, "Deneme_Raporu",
       );
-      downloadPdfBlob(blob, file.name);
+      if (isAndroidApp()) await androidPdf(file, action);
+      else downloadPdfBlob(blob, file.name);
+      if (action === "print") return;
       toast.success("Deneme raporu başarıyla indirildi.");
     } catch (err) {
+      if (pdfCancelled(err)) return;
       console.error("PDF indirme hatası:", err);
       toast.error("PDF oluşturulurken bir hata meydana geldi.");
     } finally {
@@ -154,9 +162,10 @@ function MockExamReportBody({
     try {
       const { blob, file } = await generateReportPdfBlob(
         reportRef.current,
-        `${studentName}_Deneme_Karnesi`,
+        studentName, "Deneme_Karnesi",
       );
 
+      if (isAndroidApp()) return await androidPdf(file, "share");
       const isMobileDevice =
         typeof navigator !== "undefined" &&
         /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -300,7 +309,7 @@ function MockExamReportBody({
         </div>
 
         {/* Raporun Yazdırılabilir & PDF'e Çevrilebilir Görsel Alanı */}
-        <div ref={reportRef} className="p-6 sm:p-8 bg-white text-slate-900">
+        <div ref={reportRef} className="exam-report p-4 md:p-8 bg-white text-slate-900">
           {/* Resmi Üst Bilgi Kartı */}
           <div className="border-b-2 border-slate-900 pb-5 mb-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -412,9 +421,12 @@ function MockExamReportBody({
                 </div>
               </div>
 
+              {incompleteTyt(latestExam.type, latestExam.courses) && (
+                <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">{incompleteTyt(latestExam.type, latestExam.courses)}</p>
+              )}
               {/* Ders ders döküm tablosu */}
               <div className="overflow-x-auto">
-                <table className="w-full text-xs bg-white rounded-xl overflow-hidden border border-slate-200 shadow-2xs">
+                <table className="course-scores w-full text-xs bg-white rounded-xl overflow-hidden border border-slate-200 shadow-2xs">
                   <thead>
                     <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200 text-left">
                       <th className="py-2.5 px-3">Ders</th>
@@ -458,6 +470,11 @@ function MockExamReportBody({
                           </td>
                           <td className="py-2 px-3 text-right font-black text-indigo-600 text-sm">
                             {formatNet(net)}
+                          </td>
+                          <td className="score-bar hidden" aria-hidden="true">
+                            <span className="bg-emerald-500" style={{flex: c.correct}}/>
+                            <span className="bg-rose-500" style={{flex: c.wrong}}/>
+                            <span className="bg-slate-300" style={{flex: c.empty}}/>
                           </td>
                         </tr>
                       );
@@ -664,7 +681,7 @@ function MockExamReportBody({
                 Tüm Deneme Sınavları Geçmişi ({sortedExams.length})
               </h3>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs border border-slate-200 rounded-xl overflow-hidden">
+                <table className="exam-history w-full text-xs border border-slate-200 rounded-xl overflow-hidden">
                   <thead>
                     <tr className="bg-slate-100 text-slate-700 font-bold text-left border-b border-slate-200">
                       <th className="py-2.5 px-3">Tarih</th>

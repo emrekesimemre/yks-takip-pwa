@@ -1,6 +1,5 @@
 "use client";
 
-import ExamInsights from "./ExamInsights";
 import AddMockExamModal from "@/components/AddMockExamModal";
 import ConfirmModal from "@/components/ConfirmModal";
 import MockExamReportModal from "@/components/MockExamReportModal";
@@ -44,6 +43,10 @@ import {
 } from "react-icons/fi";
 
 type Props = {
+  openScan?: boolean;
+  onScanClose?: () => void;
+  filterType: string;
+  setFilterType: (type: string) => void;
   student: Student;
   studentName?: string;
   grade?: string;
@@ -58,6 +61,7 @@ type Props = {
 };
 
 export default function MockExamTab({
+  openScan, onScanClose, filterType, setFilterType,
   student,
   studentName,
   grade,
@@ -75,7 +79,6 @@ export default function MockExamTab({
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<MockExam | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [filterType, setFilterType] = useState<string>("ALL");
   const [deleteTarget, setDeleteTarget] = useState<MockExam | null>(null);
 
   const availableExamTypes = getDenemeExamTypesForStudent(grade, field);
@@ -195,7 +198,7 @@ export default function MockExamTab({
 
       {comparable.length<filtered.length&&<p className="text-sm text-indigo-800">Ortalama, ders karşılaştırması ve grafik son sınav türüne göre hesaplanır. Diğer sınavlar için tür filtresini kullanın.</p>}
       {/* Özet kartlar */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-md:gap-2">
         <SummaryCard label="Toplam Deneme" value={String(filtered.length)} />
         <SummaryCard
           label="Son Deneme Neti"
@@ -220,7 +223,6 @@ export default function MockExamTab({
         />
       </div>
 
-      {lastExam&&<ExamInsights student={student} type={lastExam.type} key={lastExam.type+lastExam.id}/>}
       {/* Son Deneme Konu Özeti */}
       {((lastExam?.topics && lastExam.topics.length > 0) ||
         (lastExam?.wrongTopics && lastExam.wrongTopics.length > 0)) && (
@@ -299,7 +301,7 @@ export default function MockExamTab({
             <h3 className="text-sm font-bold text-slate-700 mb-4">
               Net Gelişim Grafiği
             </h3>
-            <div className="flex items-end gap-2 h-32 overflow-x-auto pb-1">
+            <div className="flex items-end gap-2 md:h-32 md:overflow-x-auto max-md:flex-wrap pb-1">
               {trend.map((t, i) => (
                 <div
                   key={t.id}
@@ -342,7 +344,7 @@ export default function MockExamTab({
                 {courseAnalysis.map((c) => (
                   <div
                     key={c.courseKey}
-                    className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 p-3 bg-white border border-slate-100 rounded-xl hover:border-blue-100 transition-colors"
+                    className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4 p-3 bg-white border border-slate-100 rounded-xl hover:border-blue-100 transition-colors"
                   >
                     <div className="w-full sm:w-32 shrink-0 flex justify-between sm:block">
                       <p className="text-sm font-medium text-slate-800">
@@ -405,7 +407,7 @@ export default function MockExamTab({
                         }
                         className="flex-1 p-3.5 sm:p-4 hover:bg-slate-50 transition-colors text-left min-w-0"
                       >
-                        <div className="flex items-start sm:items-center justify-between gap-3">
+                        <div className="flex max-md:flex-col items-start md:items-center justify-between gap-3">
                           {/* Sol Kısım */}
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-1">
@@ -579,7 +581,7 @@ export default function MockExamTab({
                                     {hasData ? `${formatNet(net)} net` : "—"}
                                   </span>
                                 </div>
-                                <div className="flex gap-3 text-xs">
+                                <div className="flex max-md:grid max-md:grid-cols-2 gap-3 text-xs">
                                   <span className="text-green-600 font-medium">
                                     {c.correct} Doğru
                                   </span>
@@ -629,8 +631,8 @@ export default function MockExamTab({
         </>
       )}
 
-      {isUploadModalOpen && <UploadMockExamModal student={student}
-        onClose={() => setIsUploadModalOpen(false)} onSave={handleSaveFromUploadModal}/>}
+      {(isUploadModalOpen || openScan) && <UploadMockExamModal student={student}
+        onClose={() => { setIsUploadModalOpen(false); onScanClose?.(); }} onSave={handleSaveFromUploadModal}/>}
       <AddMockExamModal courseKeys={student.courseKeys}
         isOpen={isModalOpen}
         grade={grade}
@@ -936,7 +938,7 @@ function ExamTopicAnalysis({ examType,courseKeys,
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Konu veya ders ara..."
-            className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-800 placeholder:text-slate-400"
+            className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400"
           />
         </div>
       )}

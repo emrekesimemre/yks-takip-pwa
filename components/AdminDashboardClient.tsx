@@ -603,7 +603,7 @@ function OverviewTabContent({
                 value={search}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Öğrenci, hedef veya öğretmen ara..."
-                className="w-full min-h-[52px] pl-12 pr-4 py-3 rounded-xl border border-slate-200 text-base bg-white focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400"
+                className="w-full min-h-[52px] pl-12 pr-4 py-3 rounded-xl border border-slate-200 text-base bg-white"
               />
             </div>
           </div>

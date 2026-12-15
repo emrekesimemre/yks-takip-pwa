@@ -55,7 +55,9 @@ export function prepareChange(
       throw new StudentChangeError("Tekrarlanan deneme kimliği.");
     fields.mockExams = body.mockExams.map((e) => {
       const existing = old.get(e.id);
-      if (existing && isDeepStrictEqual(e, existing)) return existing;
+      // Only the server assigns the insertion time. Older exams have no timestamp.
+      const recorded = existing ? { ...e, ...(existing.addedAt && { addedAt: existing.addedAt }) } : { ...e, addedAt: at };
+      if (existing && isDeepStrictEqual(recorded, existing)) return existing;
       const error = examError(e);
       if (error) throw new StudentChangeError(error);
       if (duplicateExam(e, body.mockExams!))
@@ -63,7 +65,7 @@ export function prepareChange(
           "Bu tarih ve türde aynı deneme veya sonuçlar zaten kayıtlı.",
         );
       return {
-        ...e,
+        ...recorded,
         courses: resolveTotals(e.courses).rows,
         wrongTopics: e.topics?.length ? [] : e.wrongTopics,
       };

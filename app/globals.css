@@ -36,6 +36,10 @@ html {
   scroll-behavior: smooth;
 }
 
+html:has(dialog.field-options[open]) {
+  overflow: hidden;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -210,13 +214,24 @@ textarea:disabled,
   background: white;
   border: 1px solid #e2e8f0;
   border-radius: 0.75rem;
-  outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.input-premium:focus {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgb(59 130 246 / 0.15);
+/* Grouped fields show focus around the icon and input together. */
+input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"], .field-group > input):focus,
+textarea:focus,
+select:focus,
+.field-group:focus-within {
+  @apply outline-hidden border-blue-400 ring-2 ring-blue-100;
+}
+
+.field-group > input:focus {
+  outline: none;
+}
+
+input:is([type="checkbox"], [type="radio"]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .input-premium.input-with-icon {
@@ -302,5 +317,95 @@ textarea:disabled,
   .recharts-wrapper,
   .recharts-surface {
     overflow: visible !important;
+  }
+}
+
+@media (width < 48rem) {
+  .mobile-modal-backdrop {
+    top: var(--visible-top, 0);
+    height: var(--visible-height, 100dvh);
+    bottom: auto;
+  }
+  [role="dialog"].mobile-modal-page {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 1rem;
+    padding-block-start: max(1rem, env(safe-area-inset-top));
+    padding-block-end: max(1rem, env(safe-area-inset-bottom));
+  }
+  .mobile-modal-page input:not([type="checkbox"], [type="radio"]),
+  .mobile-modal-page select, .mobile-modal-page textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+@media screen and (width < 48rem) {
+  body:has([aria-modal="true"]) nav[aria-label="Öğretmen menüsü"] {
+    display: none;
+  }
+  :not(.pdf-paper) > .weekly-preview > div { padding: 1rem; }
+  :not(.pdf-paper) > .weekly-preview > div > div:first-child { flex-direction: column; gap: .5rem; }
+  :not(.pdf-paper) > .weekly-preview > div > div:first-child > div { text-align: left; }
+
+  .development-report:not(.pdf-paper) {
+    overflow-wrap: anywhere;
+  }
+  .development-report:not(.pdf-paper) > div {
+    padding-inline: 1rem;
+  }
+  .development-report:not(.pdf-paper) :is(th, td) {
+    padding-inline: 0.25rem;
+  }
+
+  .exam-report:not(.pdf-paper) {
+    overflow-wrap: anywhere;
+    table, tbody, tfoot { display: block; }
+    table { border: 0; background: transparent; }
+    thead { display: none; }
+    tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      align-items: center;
+      gap: .5rem;
+      border: 1px solid #e2e8f0;
+      border-radius: .875rem;
+      padding: .75rem;
+      background: white;
+      margin-block: .5rem;
+    }
+    td { padding: 0; }
+    .course-scores {
+      td:first-child { grid-column: 1 / 3; font-size: .875rem; }
+      td:nth-child(5) { grid-area: 1 / 3; white-space: nowrap; font-size: .8rem; }
+      td:nth-child(5)::after { content: " net"; }
+      td:nth-child(2)::after { content: " D"; }
+      td:nth-child(3)::after { content: " Y"; }
+      td:nth-child(4)::after { content: " B"; }
+      .score-bar {
+        display: flex;
+        grid-column: 1 / -1;
+        height: .375rem;
+        border-radius: 1rem;
+        overflow: hidden;
+      }
+    }
+    .exam-history {
+      tr { grid-template-columns: 1fr auto; }
+      td:first-child { grid-area: 2 / 1; }
+      td:nth-child(3) { grid-area: 2 / 2; }
+      td:last-child::after { content: " net"; }
+    }
+  }
+}
+
+@media (width < 48rem) {
+  [aria-label="Öğrenci bölümleri"]::-webkit-scrollbar {
+    display: none;
   }
 }

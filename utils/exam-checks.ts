@@ -25,7 +25,7 @@ export function courseKey(type: string, name: string) {
 }
 
 export const count = (c: Course) => c.correct + c.wrong + c.empty;
-const groups = [
+export const tytGroups = [
   ["TYT-Fen", "TYT-Fizik", "TYT-Kimya", "TYT-Biyoloji"],
   ["TYT-Sosyal", "TYT-Tarih", "TYT-Cografya", "TYT-Felsefe", "TYT-Din"],
 ];
@@ -34,7 +34,7 @@ const groups = [
 export function resolveTotals(courses: Course[]) {
   let rows = courses;
   let conflict = "";
-  for (const [parent, ...keys] of groups) {
+  for (const [parent, ...keys] of tytGroups) {
     const total = rows.find((c) => c.courseKey === parent && count(c));
     const parts = rows.filter((c) => keys.includes(c.courseKey) && count(c));
     if (!total || !parts.length) continue;
@@ -47,6 +47,21 @@ export function resolveTotals(courses: Course[]) {
     rows = rows.filter((c) => (equal ? c !== total : !parts.includes(c)));
   }
   return { rows, conflict };
+}
+
+export function tytSummary(courses: Course[], parent: string) {
+  const keys = tytGroups.find(group => group[0] === parent)?.slice(1) ?? [];
+  const parts = courses.filter(c => keys.includes(c.courseKey) && count(c));
+  if (!parts.length) return courses.find(c => c.courseKey === parent);
+  return parts.reduce((sum, c) => ({
+    ...sum, correct: sum.correct + c.correct, wrong: sum.wrong + c.wrong, empty: sum.empty + c.empty,
+  }), { courseKey: parent, correct: 0, wrong: 0, empty: 0 });
+}
+
+export function incompleteTyt(type: string, courses: Course[]) {
+  if (type !== "TYT") return "";
+  const n = resolveTotals(courses).rows.reduce((sum, c) => sum + count(c), 0);
+  return n > 0 && n < 120 ? `${n}/120 soru girildi. ${120 - n} soru eksik. Boşları kontrol edin.` : "";
 }
 
 export function duplicateExam(exam: MockExam, list: MockExam[]) {

@@ -1,5 +1,7 @@
 "use client";
 
+import FieldSelect from "@/components/ui/FieldSelect";
+
 import { showFormError } from "@/utils/form-toast";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { changeStudent } from "@/utils/student-saves";
@@ -108,10 +110,6 @@ function StudentForm({
 
       onClose();
     } catch (error) {
-      console.error(
-        isEditMode ? "Öğrenci güncellenemedi:" : "Öğrenci eklenemedi:",
-        error,
-      );
       toast.error(
         error instanceof Error
           ? error.message
@@ -159,10 +157,11 @@ function StudentForm({
             <label className="block text-sm font-semibold text-slate-700 mb-1.5">
               Sınıf Düzeyi
             </label>
-            <select
+            <FieldSelect
+              label="Sınıf Düzeyi"
               value={grade}
-              onChange={(e) => {
-                const nextGrade = e.target.value as GradeLevel;
+              onChange={(value) => {
+                const nextGrade = value as GradeLevel;
                 setGrade(nextGrade);
                 if (nextGrade === "9" || nextGrade === "10") {
                   setField("");
@@ -171,13 +170,14 @@ function StudentForm({
                 }
               }}
               className="input-premium"
-            >
-              <option value="9">9. Sınıf</option>
-              <option value="10">10. Sınıf</option>
-              <option value="11">11. Sınıf</option>
-              <option value="12">12. Sınıf (YKS)</option>
-              <option value="mezun">Mezun (YKS)</option>
-            </select>
+              options={[
+                { value: "9", label: "9. Sınıf" },
+                { value: "10", label: "10. Sınıf" },
+                { value: "11", label: "11. Sınıf" },
+                { value: "12", label: "12. Sınıf (YKS)" },
+                { value: "mezun", label: "Mezun (YKS)" },
+              ]}
+            />
           </div>
 
           {(grade === "11" || grade === "12" || grade === "mezun") && (
@@ -185,18 +185,20 @@ function StudentForm({
               <label className="block text-sm font-semibold text-slate-700 mb-1.5">
                 Alan
               </label>
-              <select
+              <FieldSelect
+                label="Alan"
                 value={field || (isEditMode ? "" : "sayisal")}
-                onChange={(e) => setField(e.target.value as StudentField)}
+                onChange={(value) => setField(value as StudentField)}
                 className="input-premium"
-              >
-                {isEditMode && !initialField && <option value="">Alan belirtilmemiş</option>}
-                <option value="sayisal">Sayısal (MF)</option>
-                <option value="genel">Genel</option>
-                <option value="esit-agirlik">Eşit Ağırlık (TM)</option>
-                <option value="sozel">Sözel (TS)</option>
-                <option value="dil">Yabancı Dil (DİL)</option>
-              </select>
+                options={[
+                  ...(isEditMode && !initialField ? [{ value: "", label: "Alan belirtilmemiş" }] : []),
+                  { value: "sayisal", label: "Sayısal (MF)" },
+                  { value: "genel", label: "Genel" },
+                  { value: "esit-agirlik", label: "Eşit Ağırlık (TM)" },
+                  { value: "sozel", label: "Sözel (TS)" },
+                  { value: "dil", label: "Yabancı Dil (DİL)" },
+                ]}
+              />
             </div>
           )}
         </div>
@@ -252,7 +254,7 @@ function StudentForm({
           />
         </div>
 
-        <div className="flex justify-end gap-3 pt-4">
+        <div className="flex justify-end gap-3 pt-4 max-md:sticky max-md:bottom-0 max-md:bg-white max-md:pb-2">
           <button
             type="button"
             onClick={onClose}
@@ -289,7 +291,7 @@ export default function AddStudentModal() {
   const formKey = isEditMode ? `edit-${editingStudent._id}` : "add";
 
   return (
-    <AnimatedModal
+    <AnimatedModal mobilePage
       isOpen={isOpen}
       onClose={handleClose}
       className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden"

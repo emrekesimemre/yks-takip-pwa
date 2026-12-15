@@ -11,6 +11,7 @@ type Props = {
   weeklySolvedQuestionsByCourse?: CourseSolvedQuestions;
   weeklySolvedQuestionsByTopic?: CourseSolvedQuestions;
   printVisible?: boolean;
+  preview?: boolean;
 };
 
 export default function WeeklyPlanPrintView({
@@ -19,7 +20,7 @@ export default function WeeklyPlanPrintView({
   weeklySelectedTopics,
   weeklySolvedQuestionsByCourse = {},
   weeklySolvedQuestionsByTopic = {},
-  printVisible = false,
+  printVisible = false, preview = false,
 }: Props) {
   const week = describeWeek({ grade, field, courseKeys, weeklySelectedTopics, weeklySolvedQuestionsByCourse, weeklySolvedQuestionsByTopic });
   const selectedTopics = week.items;
@@ -39,7 +40,7 @@ export default function WeeklyPlanPrintView({
   const totalQuestions = weekTotals(week).target;
 
   return (
-    <div className={printVisible ? "hidden print:block" : "hidden"}>
+    <div className={preview ? "weekly-preview" : printVisible ? "hidden print:block" : "hidden"}>
       <div className="p-8 font-sans">
         <div className="flex justify-between items-start mb-6">
           <div>

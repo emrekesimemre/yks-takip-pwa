@@ -1,4 +1,6 @@
-import { Schema, model, models } from "mongoose";
+import mongoose from "mongoose";
+
+const { Schema, model, models } = mongoose;
 
 const StaffSchema = new Schema(
   {
@@ -15,6 +17,12 @@ const StaffSchema = new Schema(
       maxlength: 80,
       default: "",
     },
+    plan: { type: String, enum: ["free", "pro"], default: "pro" },
+    selfRegistered: { type: Boolean, default: false, immutable: true },
+    aiScanCount: { type: Number, min: 0, default: 0 },
+    aiScanResetAt: { type: Date, default: null },
+    googleSubject: { type: String, select: false },
+    disabledAt: { type: Date, default: null },
     roles: {
       type: [{ type: String, enum: ["admin", "teacher"] }],
       required: true,

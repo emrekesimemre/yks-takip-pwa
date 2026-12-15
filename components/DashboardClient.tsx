@@ -4,13 +4,16 @@ import { lastMeeting, todayTR, weeklyFlags } from "@/utils/academic";
 import { describeWeek, weekTotals } from "@/utils/weekly";
 import { changeStudent, deleteStudent, waitForSaves } from "@/utils/student-saves";
 
+import StudentStartCard from "./StudentStartCard";
+import MobileDashboard from "./MobileDashboard";
+import { useMobile } from "./ui/useMobile";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { useStudentStore, type Student } from "@/store/useStudentStore";
 import AddStudentModal from "./AddStudentModal";
 import ConfirmModal from "@/components/ConfirmModal";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { DesktopStudentsSkeleton } from "./ui/StudentSkeletons";
 import PageTransition from "@/components/ui/PageTransition";
 import Link from "next/link";
 import {
@@ -18,7 +21,6 @@ import {
   FiArchive,
   FiTrash2,
   FiRotateCcw,
-  FiUsers,
   FiArrowRight,
   FiTarget,
   FiEdit2,
@@ -29,6 +31,7 @@ import { getOverallProgress } from "@/utils/curriculum";
 
 const summary = [
   ["all", "Aktif öğrenci"],
+  ["behind", "Hedefi eksik"],
   ["missing", "Plansız"],
   ["overdue", "Görüşme bekleyen"],
 ] as const;
@@ -59,6 +62,7 @@ function formatGradeLabel(grade?: string, field?: string): string {
 }
 
 export default function DashboardClient() {
+  const mobile = useMobile();
   const {
     students,
     setStudents,
@@ -122,7 +126,12 @@ export default function DashboardClient() {
   };
 
   if (isLoading) {
-    return <LoadingSpinner label="Öğrenciler yükleniyor..." />;
+    return (
+      <>
+        <MobileDashboard loading students={[]} onAction={setPending} formatGrade={formatGradeLabel} />
+        <DesktopStudentsSkeleton />
+      </>
+    );
   }
 
   if (loadFailed) return (
@@ -133,11 +142,23 @@ export default function DashboardClient() {
   );
 
   const active = students.filter(s => !s.archivedAt);
+  const empty = active.length === 0;
+  function openAddStudent() {
+    setFilter("all");
+    setGradeFilter("ALL");
+    setEditingStudent(null);
+    setAddModalOpen(true);
+  }
   const today = todayTR();
-  const flags = new Map(active.map(s => [s, weeklyFlags(s, today)]));
+  const summaries = new Map(active.map(student => {
+    const week = describeWeek(student);
+    const totals = weekTotals(week);
+    return [student, { weeklyCount: week.items.length, ...totals, flags: weeklyFlags(student, today, totals) }];
+  }));
   const archived = students.length - active.length;
+  const showArchive = empty || filter === "archive";
   const filteredStudents = students.filter((s) => {
-    if (filter === "archive" ? !s.archivedAt : !flags.get(s)?.[filter]) return false;
+    if (showArchive ? !s.archivedAt : !summaries.get(s)?.flags[filter]) return false;
     if (gradeFilter === "ALL") return true;
     if (gradeFilter === "12_MEZUN") {
       return (s.grade || "12") === "12" || s.grade === "mezun";
@@ -146,49 +167,57 @@ export default function DashboardClient() {
   });
 
   return (
-    <PageTransition>
+    <>
+    {mobile ? (
+      <MobileDashboard students={students} onAction={setPending} formatGrade={formatGradeLabel} />
+    ) : (
+    <PageTransition fadeOnly>
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
             Öğrencilerim
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
-            {students.length > 0
-              ? `${active.length} aktif öğrenci · ${archived} arşivde`
-              : "Takip etmek istediğiniz öğrencileri ekleyin"}
-          </p>
+          {students.length > 0 && (
+            <p className="text-slate-500 text-sm mt-1">
+              {active.length} aktif öğrenci · {archived} arşivde
+            </p>
+          )}
         </div>
-        <motion.button
+        {!empty && <motion.button
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
-          onClick={() => { setFilter("all"); setGradeFilter("ALL"); setAddModalOpen(true); }}
+          onClick={openAddStudent}
           className="btn-primary shrink-0"
         >
           <FiPlus className="text-lg" />
           Yeni Öğrenci Ekle
-        </motion.button>
+        </motion.button>}
       </div>
 
-      <section className="card-premium mb-5 p-4 sm:p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-semibold text-slate-800">Bu haftanın özeti</h2>
-          <button aria-pressed={filter === "archive"} onClick={() => { setFilter(filter === "archive" ? "all" : "archive"); setGradeFilter("ALL"); }}
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-900">
-            <FiArchive /> Arşiv ({archived})
-          </button>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {summary.map(([key,label]) => (
-            <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); setGradeFilter("ALL"); }}
-              className="flex flex-col rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-left text-slate-700 hover:border-indigo-300 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-900">
-              <span className="text-2xl font-semibold">{active.filter(s => flags.get(s)?.[key]).length}</span>
-              <span className="text-xs mt-1">{label}</span>
+      {empty ? (
+        <StudentStartCard onAdd={openAddStudent} />
+      ) : (
+        <section className="card-premium mb-5 p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold text-slate-800">Bu haftanın özeti</h2>
+            <button aria-pressed={filter === "archive"} onClick={() => { setFilter(filter === "archive" ? "all" : "archive"); setGradeFilter("ALL"); }}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-900">
+              <FiArchive /> Arşiv ({archived})
             </button>
-          ))}
-        </div>
-        <p className="mt-3 text-xs text-slate-500">Sayıları seçerek listeyi süzün. Son 14 günde görüşmesi olmayanlar hatırlatılır.</p>
-      </section>
-      {filter === "archive" && <h2 className="mb-3 text-lg font-semibold">Arşivdeki öğrenciler</h2>}
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            {summary.map(([key,label]) => (
+              <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); setGradeFilter("ALL"); }}
+                className="flex flex-col rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-left text-slate-700 hover:border-indigo-300 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-900">
+                <span className="text-2xl font-semibold">{active.filter(s => summaries.get(s)?.flags[key]).length}</span>
+                <span className="text-xs mt-1">{label}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">Sayıları seçerek listeyi süzün. Son 14 günde görüşmesi olmayanlar hatırlatılır.</p>
+        </section>
+      )}
+      {showArchive && students.length > 0 && <h2 className="mb-3 text-lg font-semibold">Arşivdeki öğrenciler</h2>}
 
       {students.length > 0 && (
         <div className="inline-flex p-1 bg-slate-100 rounded-xl gap-1 mb-6 flex-wrap">
@@ -214,28 +243,7 @@ export default function DashboardClient() {
         </div>
       )}
 
-      {students.length === 0 ? (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="card-premium p-12 sm:p-16 text-center"
-        >
-          <div className="w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 flex items-center justify-center">
-            <FiUsers className="text-4xl text-blue-500" />
-          </div>
-          <h3 className="text-xl font-semibold text-slate-800 mb-2">
-            Henüz öğrenci eklemediniz
-          </h3>
-          <p className="text-slate-500 text-sm max-w-md mx-auto mb-6 leading-relaxed">
-            Haftalık takip çizelgesi, konu ilerlemesi ve deneme sonuçları
-            oluşturmak için hemen bir öğrenci ekleyin.
-          </p>
-          <button onClick={() => setAddModalOpen(true)} className="btn-primary">
-            <FiPlus />
-            İlk Öğrenciyi Ekle
-          </button>
-        </motion.div>
-      ) : filteredStudents.length === 0 ? (
+      {students.length === 0 ? null : filteredStudents.length === 0 ? (
         <div className="text-center py-12 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
           <p className="text-base font-semibold text-slate-600 mb-1">
             Bu seçimle eşleşen öğrenci bulunamadı.
@@ -274,9 +282,7 @@ export default function DashboardClient() {
               student.grade,
               student.field, student.courseKeys,
             );
-            const week = describeWeek(student);
-            const weeklyCount = week.items.length;
-            const { actual, target, percent } = weekTotals(week);
+            const { weeklyCount, actual, target, percent } = summaries.get(student)!;
             const meeting = lastMeeting(student, today);
             const inactiveDays = student.updatedAt
               ? daysSince(student.updatedAt)
@@ -285,8 +291,8 @@ export default function DashboardClient() {
             return (
               <motion.div
                 key={student._id}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
                 transition={{ duration: 0.35 }}
               >
                 <div className="card-premium group h-full overflow-hidden">
@@ -409,6 +415,8 @@ export default function DashboardClient() {
         </div>
       )}
 
+    </PageTransition>
+    )}
       <AddStudentModal />
 
       <ConfirmModal
@@ -424,6 +432,6 @@ export default function DashboardClient() {
         onConfirm={confirmAction}
         onCancel={() => !isDeleting && setPending(null)}
       />
-    </PageTransition>
+    </>
   );
 }

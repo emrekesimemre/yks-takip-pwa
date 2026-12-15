@@ -1,4 +1,6 @@
-import { Schema, model, models } from "mongoose";
+import mongoose from "mongoose";
+
+const { Schema, model, models } = mongoose;
 
 const TopicProgressSchema = new Schema({
   id: { type: String, required: true },
@@ -52,6 +54,7 @@ const MockExamSchema = new Schema(
     name: { type: String, required: true },
     type: { type: String, required: true },
     date: { type: String, required: true },
+    addedAt: String,
     courses: [MockExamCourseResultSchema],
     topics: { type: [MockExamTopicResultSchema], default: [] },
     wrongTopics: { type: [MockExamWrongTopicSchema], default: [] },
@@ -84,6 +87,7 @@ const StudentSchema = new Schema(
       default: "",
     },
     target: { type: String, trim: true, maxlength: 80 },
+    teacherId: { type: Schema.Types.ObjectId, ref: "Staff", index: true },
     teacherEmail: {
       type: String,
       required: true,

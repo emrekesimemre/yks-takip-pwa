@@ -1,3 +1,6 @@
+import PrivacyNotice from "@/components/PrivacyNotice";
+import { devLoginEnabled, devTeachers } from "@/lib/dev-login";
+import DevLogin from "@/components/DevLogin";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
@@ -47,7 +50,7 @@ export default async function Home() {
     {
       icon: FiBarChart2,
       title: "Deneme Analizi",
-      desc: "Net takibi ve ders bazlı performans",
+      desc: "AI karne tarama ve ders bazlı net takibi",
     },
     {
       icon: FiTarget,
@@ -67,7 +70,7 @@ export default async function Home() {
           />
         </div>
 
-        <div className="max-w-lg w-full relative z-10">
+        <div className="min-w-0 max-w-lg w-full relative z-10">
           <div className="text-center mb-8">
             <div className="inline-flex mb-6 animate-float">
               <BrandIconMark size={64} />
@@ -81,20 +84,20 @@ export default async function Home() {
             </p>
           </div>
 
-          <div className="glass-card rounded-2xl p-8 space-y-6">
-            <div className="grid grid-cols-3 gap-3">
+          <div className="rounded-2xl bg-white p-4 shadow-xl space-y-4 sm:p-8 sm:space-y-6">
+            <div className="grid gap-2 sm:grid-cols-3 sm:gap-3">
               {features.map(({ icon: Icon, title, desc }) => (
                 <div
                   key={title}
-                  className="text-center p-3 rounded-xl bg-slate-50/80 border border-slate-100"
+                  className="grid grid-cols-[auto_1fr] items-center gap-x-3 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 sm:block sm:text-center"
                 >
-                  <div className="w-9 h-9 mx-auto mb-2 rounded-lg bg-blue-50 flex items-center justify-center">
+                  <div className="row-span-2 size-9 sm:mx-auto sm:mb-2 rounded-lg bg-blue-50 flex items-center justify-center">
                     <Icon className="text-blue-600 text-lg" />
                   </div>
-                  <p className="text-xs font-semibold text-slate-800">
+                  <p className="text-sm font-semibold text-slate-800">
                     {title}
                   </p>
-                  <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
                     {desc}
                   </p>
                 </div>
@@ -110,11 +113,15 @@ export default async function Home() {
             ) : (
               <>
                 <LoginButton />
-                <p className="text-xs text-slate-400 text-center">
-                  Sadece yetkilendirilmiş hesaplar giriş yapabilir.
+                {devLoginEnabled() && (
+                  <DevLogin teachers={devTeachers.map(({ id, name }) => ({ id, name }))} />
+                )}
+                <p className="text-xs text-slate-500 text-center text-balance">
+                  İlk Google girişinizde ücretsiz öğretmen hesabınız oluşturulur.
                 </p>
               </>
             )}
+            <PrivacyNotice />
           </div>
         </div>
       </main>

@@ -1,3 +1,4 @@
+import { describeWeek, weekTotals } from "./weekly";
 import type { Student } from "@/store/useStudentStore";
 
 export function todayTR(date = new Date()) {
@@ -14,10 +15,11 @@ export function lastMeeting(s: Student, today = todayTR()) {
   return { date, days, label: days === 0 ? "Bugün" : days === 1 ? "Dün" : `${days} gün önce` };
 }
 
-export function weeklyFlags(s: Student, today = todayTR()) {
+export function weeklyFlags(s: Student, today = todayTR(), week = weekTotals(describeWeek(s))) {
   const last = lastMeeting(s, today);
   return {
     all: true,
+    behind: week.actual < week.target,
     missing: !s.weeklySelectedTopics?.length,
     overdue: !last || last.days >= 14,
   };

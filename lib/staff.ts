@@ -6,6 +6,7 @@ export const STAFF_ROLES = ["admin", "teacher"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export type StaffRecord = {
+  staffId?: string;
   email: string;
   name: string;
   roles: StaffRole[];
@@ -59,6 +60,10 @@ function parseEmailList(value: string | undefined): string[] {
 }
 
 const BUILTIN_HIDDEN_ADMINS = ["emrekesim34@gmail.com"];
+
+export function isProAllowlisted(email: string) {
+  return parseEmailList(process.env.PRO_ALLOWLIST_EMAILS).includes(email.trim().toLowerCase());
+}
 
 export function getBootstrapAdminEmails(): string[] {
   return parseEmailList(process.env.ADMIN_EMAILS);
@@ -219,15 +224,16 @@ function storedName(value: unknown): string {
 }
 
 async function readRecords(): Promise<StaffRecord[]> {
-  const docs = await Staff.find().select("email name roles").lean();
+  const docs = await Staff.find({ disabledAt: null }).select("email name roles").lean();
   return docs.map((doc) => ({
+    staffId: String(doc._id),
     email: doc.email,
     name: storedName(doc.name),
     roles: normalizeRoles(doc.roles) ?? [],
   }));
 }
 
-async function ensureStaffSeeded() {
+export async function ensureStaffSeeded() {
   if (seeded) return;
 
   await connectMongo();
@@ -241,6 +247,7 @@ async function ensureStaffSeeded() {
         await Staff.insertMany(
           emails.map((email) => ({
             email,
+            plan: "pro",
             roles: withLockedAdmin(
               email,
               [
@@ -260,6 +267,16 @@ async function ensureStaffSeeded() {
     }
   }
 
+  // Only new public registrations carry this marker. Preserve pre-launch accounts, even
+  // those assigned a provisional Free plan, without changing their roles or usage.
+  await Staff.updateMany(
+    { plan: { $ne: "pro" }, $or: [
+      { selfRegistered: { $ne: true } },
+      { email: { $in: parseEmailList(process.env.PRO_ALLOWLIST_EMAILS) } },
+    ] },
+    { $set: { plan: "pro" } },
+    { timestamps: false },
+  );
   seeded = true;
 }
 
@@ -272,7 +289,7 @@ async function syncBootstrapAdmins() {
       updateOne: {
         filter: { email },
         update: {
-          $setOnInsert: { email },
+          $setOnInsert: { email, plan: "pro" },
           $addToSet: { roles: "admin" },
         },
         upsert: true,
@@ -313,6 +330,7 @@ export async function resolveStaffAccess(email: string | null | undefined) {
   const map = await getRoleMap();
   const record = map.get(normalized);
   return {
+    staffId: record?.staffId,
     isAdmin:
       isBootstrapAdmin(normalized) || Boolean(record?.roles.includes("admin")),
     isTeacher: Boolean(record?.roles.includes("teacher")),
@@ -461,7 +479,8 @@ export async function deleteStaff(
     throw new StaffError(message, status);
   }
 
-  await Staff.deleteOne({ email });
+  // Open registration must not reinstate an account removed by an administrator.
+  await Staff.updateOne({ email }, { $set: { roles: [], disabledAt: new Date(), name: "" } });
   invalidateStaffCache();
 }
 

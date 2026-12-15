@@ -1,5 +1,7 @@
 "use client";
 
+import FieldSelect from "@/components/ui/FieldSelect";
+
 import { showFormError } from "@/utils/form-toast";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useState } from "react";
@@ -80,16 +82,15 @@ function Meetings({ student, save }: FormProps) {
           </label>
           <label>
             Görüşülen kişi
-            <select
+            <FieldSelect
+              label="Görüşülen kişi"
               className="input-premium"
               value={draft.kind}
-              onChange={(e) =>
-                setDraft({ ...draft, kind: e.target.value as Meeting["kind"] })
+              onChange={(value) =>
+                setDraft({ ...draft, kind: value as Meeting["kind"] })
               }
-            >
-              <option>Öğrenci</option>
-              <option>Veli</option>
-            </select>
+              options={["Öğrenci", "Veli"].map(value => ({ value, label: value }))}
+            />
           </label>
         </div>
         <label className="block">
@@ -236,9 +237,11 @@ function Plan({ student, save }: FormProps) {
 
 export default function StudentTools({
   student,
+  meetingsOnly = false,
   disabled,
 }: {
   student: Student;
+  meetingsOnly?: boolean;
   disabled: boolean;
 }) {
   const ask = useConfirm();
@@ -262,16 +265,21 @@ export default function StudentTools({
   const close = async () => {
     if (!busy) setTool(null);
   };
+  if (meetingsOnly) return (
+    <fieldset disabled={busy || disabled} className="space-y-4 text-sm text-slate-700 min-w-0">
+      <Meetings student={student} save={save} />
+    </fieldset>
+  );
   return (
     <div className="card-premium p-3 print:hidden">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         {(Object.keys(tools) as Tool[]).map((key) => {
           const [label, Icon] = tools[key];
           return (
             <button
               key={key}
               disabled={disabled || busy}
-              className={action + " flex items-center justify-center gap-2"}
+              className={action + " flex items-center justify-center gap-2 max-md:min-h-11" + (key === "meetings" ? " max-md:hidden" : "")}
               onClick={() => setTool(key)}
             >
               <Icon className="shrink-0 text-base" />
@@ -281,7 +289,7 @@ export default function StudentTools({
           );
         })}
         <button
-          className="col-span-2 sm:col-span-1 rounded-lg bg-emerald-50 text-emerald-800 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-emerald-100"
+          className="max-md:min-h-11 rounded-lg bg-emerald-50 text-emerald-800 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-emerald-100"
           disabled={busy || disabled}
           onClick={async () => {
             if (
@@ -301,7 +309,7 @@ export default function StudentTools({
           <FiDownload /> Excel indir
         </button>
       </div>
-      <AnimatedModal
+      <AnimatedModal mobilePage
         isOpen={!!tool}
         onClose={close}
         className="bg-white w-full max-w-xl rounded-2xl max-h-[90dvh] overflow-y-auto p-5"
