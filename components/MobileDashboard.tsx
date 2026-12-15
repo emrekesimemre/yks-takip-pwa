@@ -1,5 +1,6 @@
 "use client";
 
+import StudentStartCard from "./StudentStartCard";
 import PlanUsage from "@/components/PlanUsage";
 
 import { useAndroidBack } from "@/components/ui/useAndroidBack";
@@ -59,6 +60,8 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
   const [filter, setFilter] = useState<Filter>("all");
   const today = todayTR();
   const active = useMemo(() => students.filter((s) => !s.archivedAt), [students]);
+  const empty = active.length === 0;
+  const showArchive = tab === "list" && (empty || filter === "archive");
   const rows = useMemo(
     () =>
       active.map((student) => {
@@ -130,7 +133,17 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
         {{ summary: "Bugünün özeti", list: "Öğrencilerim", quick: "Hızlı işlem", profile: "Profil" }[tab]}
       </h1>
 
-      {tab === "summary" && (
+      {empty && (tab === "summary" || tab === "list") && (
+        <StudentStartCard onAdd={() => {
+          setQuery("");
+          setGrade("");
+          setFilter("all");
+          setEditingStudent(null);
+          setAddModalOpen(true);
+        }} />
+      )}
+
+      {tab === "summary" && !empty && (
         <>
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -217,16 +230,12 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
             ))}
             {!recent.length && <p className="py-4 text-sm text-slate-600">Henüz deneme eklenmedi.</p>}
           </div>
-          {!active.length && (
-            <button className="btn-primary mt-4 w-full" onClick={() => setAddModalOpen(true)}>
-              Öğrenci ekle
-            </button>
-          )}
         </>
       )}
 
-      {(tab === "list" || tab === "quick") && (
+      {((tab === "list" && students.length > 0) || tab === "quick") && (
         <>
+          {empty && showArchive && <h2 className="mb-3 font-semibold">Arşivdeki öğrenciler</h2>}
           {tab === "quick" && (
             <>
               <button className="btn-primary mb-6 w-full" onClick={() => setAddModalOpen(true)}>
@@ -249,7 +258,7 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
             />
           </label>
           <div className="mt-3 flex gap-2">
-            {tab === "list" && (
+            {tab === "list" && !empty && (
               <select
                 className={field + " flex-1"}
                 aria-label="Öğrenci durumu"
@@ -278,7 +287,7 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
             </select>
           </div>
           <div className="mt-4 space-y-3">
-            {filter === "archive"
+            {showArchive
               ? archived.map((student) => (
                   <div key={student._id} className={card + " p-4"}>
                     <strong>{student.name}</strong>
@@ -344,7 +353,7 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
                     )}
                   </article>
                 ))}
-            {!(filter === "archive" ? archived : visible).length && (
+            {!(showArchive ? archived : visible).length && (
               <p className="py-6 text-center text-slate-500">Öğrenci bulunamadı.</p>
             )}
           </div>
