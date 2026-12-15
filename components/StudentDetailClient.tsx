@@ -25,7 +25,7 @@ import MockExamTab from "@/components/MockExamTab";
 import SchoolGradesTab from "@/components/SchoolGradesTab";
 import ConfirmModal from "@/components/ConfirmModal";
 import AddStudentModal from "@/components/AddStudentModal";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { StudentDetailSkeleton } from "./ui/StudentSkeletons";
 import PageTransition from "@/components/ui/PageTransition";
 import {
   getOverallProgress,
@@ -393,8 +393,15 @@ export default function StudentDetailClient({
     }
   };
 
+  const navigation = (
+    <div className="md:hidden">
+      <MobileNav tab="list" navigate={tab =>
+        router.push(tab === "summary" ? "/dashboard" : "/dashboard?view=" + tab)} />
+    </div>
+  );
+
   if (isLoading) {
-    return <LoadingSpinner label="Öğrenci verileri yükleniyor..." />;
+    return <><StudentDetailSkeleton />{navigation}</>;
   }
 
   if (!currentStudent || currentStudent._id !== studentId) {
@@ -473,7 +480,7 @@ export default function StudentDetailClient({
 
   return (
     <>
-    <PageTransition>
+    <PageTransition fadeOnly>
       <div className="mobile-dashboard space-y-6 max-md:space-y-3 max-md:pb-24 max-md:pt-[env(safe-area-inset-top)] print:hidden w-full min-w-0 overflow-x-hidden">
         {/* Hero header */}
         <div className="card-premium overflow-hidden">
@@ -832,8 +839,7 @@ export default function StudentDetailClient({
         onCancel={() => setShowResetConfirm(false)}
       />
     </PageTransition>
-    {mobile && <MobileNav tab="list" navigate={tab =>
-      router.push(tab === "summary" ? "/dashboard" : "/dashboard?view=" + tab)} />}
+    {navigation}
     </>
   );
 }

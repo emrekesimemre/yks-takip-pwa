@@ -2,6 +2,7 @@
 
 import FieldSelect from "@/components/ui/FieldSelect";
 
+import { MobileStudentsSkeleton } from "./ui/StudentSkeletons";
 import StudentStartCard from "./StudentStartCard";
 import PlanUsage from "@/components/PlanUsage";
 
@@ -41,6 +42,7 @@ const filters = {
 type Filter = keyof typeof filters;
 
 type Props = {
+  loading?: boolean;
   students: Student[];
   onAction: (action: { student: Student; action: "archive" | "restore" | "delete" }) => void;
   formatGrade: (grade?: string, field?: string) => string;
@@ -51,8 +53,8 @@ const field = "min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3
 const detail = (s: Student) => "/dashboard/student/" + s._id;
 const lower = (s: string) => s.toLocaleLowerCase("tr-TR");
 
-export default function MobileDashboard({ students, onAction, formatGrade }: Props) {
-  const { data } = useSession();
+export default function MobileDashboard({ loading = false, students, onAction, formatGrade }: Props) {
+  const { data, status } = useSession();
   const { setAddModalOpen, setEditingStudent } = useStudentStore();
   const view = useSearchParams().get("view");
   const tab = tabs.find(([key]) => key === view)?.[0] ?? "summary";
@@ -135,7 +137,9 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
         {{ summary: "Bugünün özeti", list: "Öğrencilerim", quick: "Hızlı işlem", profile: "Profil" }[tab]}
       </h1>
 
-      {empty && (tab === "summary" || tab === "list") && (
+      {loading && tab !== "profile" && <MobileStudentsSkeleton tab={tab} />}
+
+      {!loading && empty && (tab === "summary" || tab === "list") && (
         <StudentStartCard onAdd={() => {
           setQuery("");
           setGrade("");
@@ -235,7 +239,7 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
         </>
       )}
 
-      {((tab === "list" && students.length > 0) || tab === "quick") && (
+      {!loading && ((tab === "list" && students.length > 0) || tab === "quick") && (
         <>
           {empty && showArchive && <h2 className="mb-3 font-semibold">Arşivdeki öğrenciler</h2>}
           {tab === "quick" && (
@@ -355,17 +359,23 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
       )}
 
       {tab === "profile" && (
-        <section className={card + " space-y-3 p-5"}>
-          <h2 className="font-bold">{data?.user?.name || "Öğretmen"}</h2>
-          <p className="break-all text-sm text-slate-600">{data?.user?.email}</p>
-          <PlanUsage />
-          {data?.user?.isAdmin && (
-            <Link href="/admin" className="btn-secondary">
-              Yönetici paneli
-            </Link>
-          )}
-          <LogoutButton />
-        </section>
+        <>
+          <section className={card + " space-y-3 p-5"}>
+            {status === "loading" ? (
+              <div aria-hidden="true" className="animate-pulse space-y-3 motion-reduce:animate-none">
+                <div className="h-6 w-36 rounded bg-slate-200" />
+                <div className="h-5 w-48 max-w-full rounded bg-slate-200" />
+              </div>
+            ) : (
+              <>
+                <h2 className="wrap-anywhere font-bold">{data?.user?.name || "Öğretmen"}</h2>
+                <p className="wrap-anywhere text-sm text-slate-600">{data?.user?.email}</p>
+              </>
+            )}
+            <PlanUsage pending={loading} showAdmin={data?.user?.isAdmin} />
+          </section>
+          <LogoutButton profile />
+        </>
       )}
 
       <MobileNav tab={tab} navigate={navigate} />

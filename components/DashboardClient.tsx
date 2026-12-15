@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { useStudentStore, type Student } from "@/store/useStudentStore";
 import AddStudentModal from "./AddStudentModal";
 import ConfirmModal from "@/components/ConfirmModal";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { DesktopStudentsSkeleton } from "./ui/StudentSkeletons";
 import PageTransition from "@/components/ui/PageTransition";
 import Link from "next/link";
 import {
@@ -126,7 +126,12 @@ export default function DashboardClient() {
   };
 
   if (isLoading) {
-    return <LoadingSpinner label="Öğrenciler yükleniyor..." />;
+    return (
+      <>
+        <MobileDashboard loading students={[]} onAction={setPending} formatGrade={formatGradeLabel} />
+        <DesktopStudentsSkeleton />
+      </>
+    );
   }
 
   if (loadFailed) return (
@@ -166,7 +171,7 @@ export default function DashboardClient() {
     {mobile ? (
       <MobileDashboard students={students} onAction={setPending} formatGrade={formatGradeLabel} />
     ) : (
-    <PageTransition>
+    <PageTransition fadeOnly>
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
@@ -286,8 +291,8 @@ export default function DashboardClient() {
             return (
               <motion.div
                 key={student._id}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
                 transition={{ duration: 0.35 }}
               >
                 <div className="card-premium group h-full overflow-hidden">
