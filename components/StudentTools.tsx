@@ -1,5 +1,7 @@
 "use client";
 
+import FieldSelect from "@/components/ui/FieldSelect";
+
 import { showFormError } from "@/utils/form-toast";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useState } from "react";
@@ -80,16 +82,15 @@ function Meetings({ student, save }: FormProps) {
           </label>
           <label>
             Görüşülen kişi
-            <select
+            <FieldSelect
+              label="Görüşülen kişi"
               className="input-premium"
               value={draft.kind}
-              onChange={(e) =>
-                setDraft({ ...draft, kind: e.target.value as Meeting["kind"] })
+              onChange={(value) =>
+                setDraft({ ...draft, kind: value as Meeting["kind"] })
               }
-            >
-              <option>Öğrenci</option>
-              <option>Veli</option>
-            </select>
+              options={["Öğrenci", "Veli"].map(value => ({ value, label: value }))}
+            />
           </label>
         </div>
         <label className="block">

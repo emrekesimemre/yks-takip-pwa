@@ -1,5 +1,7 @@
 "use client";
 
+import FieldSelect from "@/components/ui/FieldSelect";
+
 import { prepareScanFile } from "@/utils/scan-file";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useEffect, useRef, useState } from "react";
@@ -243,21 +245,19 @@ function Review({
       <div className="grid gap-2 sm:grid-cols-2">
         <label>
           Tür
-          <select
+          <FieldSelect
+            label="Tür"
             className="input-premium"
             value={type}
-            onChange={(e) => {
-              setData({ ...data, examType: e.target.value });
+            onChange={(value) => {
+              setData({ ...data, examType: value });
               reset();
             }}
-          >
-            <option value="">Türü doğrula</option>
-            {types.map((t) => (
-              <option key={t.type} value={t.type}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Türü doğrula" },
+              ...types.map(t => ({ value: t.type, label: t.label })),
+            ]}
+          />
         </label>
         <label>
           Tarih

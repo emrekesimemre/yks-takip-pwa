@@ -1,5 +1,7 @@
 "use client";
 
+import FieldSelect from "@/components/ui/FieldSelect";
+
 import { useAndroidBack } from "@/components/ui/useAndroidBack";
 
 import { useConfirm } from "@/components/ConfirmProvider";
@@ -394,10 +396,15 @@ function DevelopmentReportBody({
                 ? "Geçerli olduğu son tarih · " + new Date(student.reportExpiresAt).toLocaleString("tr-TR")
                 : "Mevcut bağlantı süresiz" : "Etkin bağlantı yok"}</span>
               <label className="ml-auto">Yeni bağlantı süresi
-                <select className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5" value={days}
-                  onChange={e => setDays(Number(e.target.value))}>
-                  {[1, 7, 30, 90, 0].map(n => <option key={n} value={n}>{n ? n + " gün" : "Süresiz"}</option>)}
-                </select>
+                <FieldSelect
+                  label="Yeni bağlantı süresi"
+                  className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5"
+                  value={String(days)}
+                  onChange={value => setDays(Number(value))}
+                  options={[1, 7, 30, 90, 0].map(n => ({
+                    value: String(n), label: n ? n + " gün" : "Süresiz",
+                  }))}
+                />
               </label>
               {hasLink && <p className="w-full">Süreyi değiştirmek için bağlantıyı yenileyin.</p>}
             </div>

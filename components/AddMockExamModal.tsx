@@ -1,5 +1,7 @@
 "use client";
 
+import FieldSelect from "@/components/ui/FieldSelect";
+
 import { showFormError } from "@/utils/form-toast";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ConfirmProvider";
@@ -603,17 +605,13 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
                   <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                     Ders
                   </label>
-                  <select
+                  <FieldSelect
+                    label="Ders"
                     value={selectedTopicCourse}
-                    onChange={(e) => setSelectedTopicCourse(e.target.value)}
+                    onChange={(value) => setSelectedTopicCourse(value)}
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white font-medium text-slate-700"
-                  >
-                    {topicCourseOptions.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                    options={topicCourseOptions.map(value => ({ value, label: value }))}
+                  />
                 </div>
 
                 {/* Konu Adı + Autocomplete */}

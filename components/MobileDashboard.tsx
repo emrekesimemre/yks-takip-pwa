@@ -1,5 +1,7 @@
 "use client";
 
+import FieldSelect from "@/components/ui/FieldSelect";
+
 import StudentStartCard from "./StudentStartCard";
 import PlanUsage from "@/components/PlanUsage";
 
@@ -259,32 +261,24 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
           </label>
           <div className="mt-3 flex gap-2">
             {tab === "list" && !empty && (
-              <select
+              <FieldSelect
+                label="Öğrenci durumu"
                 className={field + " flex-1"}
-                aria-label="Öğrenci durumu"
                 value={filter}
-                onChange={(e) => setFilter(e.target.value as Filter)}
-              >
-                {Object.entries(filters).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => setFilter(value as Filter)}
+                options={Object.entries(filters).map(([value, label]) => ({ value, label }))}
+              />
             )}
-            <select
+            <FieldSelect
+              label="Sınıf"
               className={field + " flex-1"}
-              aria-label="Sınıf"
               value={grade}
-              onChange={(e) => setGrade(e.target.value)}
-            >
-              <option value="">Tüm sınıflar</option>
-              {["9", "10", "11", "12", "mezun"].map((g) => (
-                <option value={g} key={g}>
-                  {formatGrade(g)}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setGrade(value)}
+              options={[
+                { value: "", label: "Tüm sınıflar" },
+                ...["9", "10", "11", "12", "mezun"].map(value => ({ value, label: formatGrade(value) })),
+              ]}
+            />
           </div>
           <div className="mt-4 space-y-3">
             {showArchive
