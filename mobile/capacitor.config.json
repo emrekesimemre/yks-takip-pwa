@@ -2,6 +2,7 @@
   "appId": "com.mentorapp.dev",
   "appName": "MentorApp Dev",
   "webDir": "www",
+  "plugins": { "SystemBars": { "insetsHandling": "native" } },
   "server": {
     "url": "http://localhost:3000",
     "cleartext": true

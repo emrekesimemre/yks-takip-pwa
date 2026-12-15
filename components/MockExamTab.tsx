@@ -44,6 +44,8 @@ import {
 } from "react-icons/fi";
 
 type Props = {
+  openScan?: boolean;
+  onScanClose?: () => void;
   student: Student;
   studentName?: string;
   grade?: string;
@@ -58,6 +60,7 @@ type Props = {
 };
 
 export default function MockExamTab({
+  openScan, onScanClose,
   student,
   studentName,
   grade,
@@ -629,8 +632,8 @@ export default function MockExamTab({
         </>
       )}
 
-      {isUploadModalOpen && <UploadMockExamModal student={student}
-        onClose={() => setIsUploadModalOpen(false)} onSave={handleSaveFromUploadModal}/>}
+      {(isUploadModalOpen || openScan) && <UploadMockExamModal student={student}
+        onClose={() => { setIsUploadModalOpen(false); onScanClose?.(); }} onSave={handleSaveFromUploadModal}/>}
       <AddMockExamModal courseKeys={student.courseKeys}
         isOpen={isModalOpen}
         grade={grade}

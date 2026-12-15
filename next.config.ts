@@ -38,6 +38,8 @@ const baseSecurityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The development badge overlaps the first tab on small screens.
+  ...(process.env.MOBILE_DEV === "true" ? { devIndicators: false as const } : {}),
   // next-pwa webpack eklentisi varken dev (Turbopack) modunun çalışması için gerekli
   turbopack: {},
   headers() {

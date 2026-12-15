@@ -750,3 +750,16 @@ test("print view omits absent notes and prints only the student-facing weekly no
   assert.match(html, /Süre tut.\n&lt;örnek&gt;/);
   assert.doesNotMatch(html, /Gizli not|özel/);
 });
+
+test("server dates new exams and keeps the original insertion time on edits", () => {
+  const added = exam([lesson("TYT-Turkce", 30, 4, 6)]);
+  const forged = "2000-01-01T00:00:00.000Z";
+  const s = change(sample(), { mockExams: [{ ...added, addedAt: forged }] });
+  const timestamp = s.mockExams[0].addedAt;
+  assert.ok(Number.isFinite(Date.parse(timestamp)));
+  assert.notEqual(timestamp, forged);
+  const edited = change(s, { mockExams: [{ ...added, name: "Yeni ad", addedAt: forged }] });
+  assert.equal(edited.mockExams[0].addedAt, timestamp);
+  const legacy = change({ ...sample(), mockExams: [added] }, { mockExams: [added] });
+  assert.equal(legacy.mockExams[0].addedAt, undefined);
+});

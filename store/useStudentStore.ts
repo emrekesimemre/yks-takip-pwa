@@ -50,6 +50,7 @@ export type MockExamTopicResult = {
 };
 
 export type MockExam = {
+  addedAt?: string;
   id: string;
   name: string;
   type: string;

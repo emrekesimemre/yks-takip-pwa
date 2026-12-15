@@ -52,8 +52,9 @@ const tabs: { id: MainTab; label: string; icon: typeof FiBook }[] = [
 ];
 
 export default function StudentDetailClient({
-  studentId,
+  studentId, initialView = "weekly",
 }: Readonly<{
+  initialView?: "weekly" | "scan" | "exams";
   studentId: string;
 }>) {
   const {
@@ -64,7 +65,8 @@ export default function StudentDetailClient({
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [activeTab, setActiveTab] = useState<MainTab>("weekly");
+  const [activeTab, setActiveTab] = useState<MainTab>(initialView === "weekly" ? "weekly" : "exams");
+  const [openScan, setOpenScan] = useState(initialView === "scan");
   const [isSaving, setIsSaving] = useState(false);
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
@@ -584,7 +586,7 @@ export default function StudentDetailClient({
             {tabs.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
-                onClick={() => setActiveTab(id)}
+                onClick={() => { setOpenScan(false); setActiveTab(id); }}
                 className={`relative flex-1 flex items-center justify-center gap-2 py-4 text-sm font-semibold transition-colors ${
                   activeTab === id
                     ? "text-blue-700"
@@ -677,7 +679,7 @@ export default function StudentDetailClient({
                     onSave={handleSaveSchoolGrades}
                   />
                 ) : (
-                  <MockExamTab student={currentStudent}
+                  <MockExamTab student={currentStudent} openScan={openScan} onScanClose={() => setOpenScan(false)}
                     studentName={currentStudent.name}
                     target={currentStudent.target}
                     grade={currentStudent.grade}

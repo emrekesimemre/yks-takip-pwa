@@ -4,7 +4,8 @@ import { lastMeeting, todayTR, weeklyFlags } from "@/utils/academic";
 import { describeWeek, weekTotals } from "@/utils/weekly";
 import { changeStudent, deleteStudent, waitForSaves } from "@/utils/student-saves";
 
-import { useEffect, useState } from "react";
+import MobileDashboard from "./MobileDashboard";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { useStudentStore, type Student } from "@/store/useStudentStore";
@@ -58,7 +59,16 @@ function formatGradeLabel(grade?: string, field?: string): string {
   return `12. Sınıf${fText}`;
 }
 
+const mobileQuery = "(width < 48rem)";
+function subscribeWidth(listener: () => void) {
+  const media = window.matchMedia(mobileQuery);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+
 export default function DashboardClient() {
+  const mobile = useSyncExternalStore(subscribeWidth,
+    () => window.matchMedia(mobileQuery).matches, () => false);
   const {
     students,
     setStudents,
@@ -146,6 +156,10 @@ export default function DashboardClient() {
   });
 
   return (
+    <>
+    {mobile ? (
+      <MobileDashboard students={students} onAction={setPending} formatGrade={formatGradeLabel} />
+    ) : (
     <PageTransition>
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
         <div>
@@ -409,6 +423,8 @@ export default function DashboardClient() {
         </div>
       )}
 
+    </PageTransition>
+    )}
       <AddStudentModal />
 
       <ConfirmModal
@@ -424,6 +440,6 @@ export default function DashboardClient() {
         onConfirm={confirmAction}
         onCancel={() => !isDeleting && setPending(null)}
       />
-    </PageTransition>
+    </>
   );
 }

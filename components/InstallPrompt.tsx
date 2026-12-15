@@ -25,6 +25,7 @@ type InstallMode = "hidden" | "ios-safari" | "ios-other" | "android-prompt" | "a
 function isStandalonePwa() {
   const nav = navigator as Navigator & { standalone?: boolean };
   return (
+    (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() ||
     nav.standalone === true ||
     window.matchMedia("(display-mode: standalone)").matches ||
     window.matchMedia("(display-mode: fullscreen)").matches

@@ -11,6 +11,8 @@ npm --prefix mobile ci
 npm run dev -- --hostname 127.0.0.1 --port 3000
 ```
 
+Mobil denemede Next.js geliştirme rozeti alt menüyü kapatıyorsa `.env.local` içine `MOBILE_DEV=true` ekleyip sunucuyu yeniden başlatın. Bu ayar aynı sunucuya bağlanan masaüstü tarayıcılarında da geliştirme rozetini kapatır.
+
 ## Android
 
 Android Studio'dan tek bir emülatör başlatın. İkinci terminalde proje kökünden çalıştırın.

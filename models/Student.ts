@@ -54,6 +54,7 @@ const MockExamSchema = new Schema(
     name: { type: String, required: true },
     type: { type: String, required: true },
     date: { type: String, required: true },
+    addedAt: String,
     courses: [MockExamCourseResultSchema],
     topics: { type: [MockExamTopicResultSchema], default: [] },
     wrongTopics: { type: [MockExamWrongTopicSchema], default: [] },
