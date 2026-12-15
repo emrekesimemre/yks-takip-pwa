@@ -4,6 +4,16 @@ Bu rehberle bir öğretmenin haftasını baştan sona deneyebilirsin. Önce haya
 
 **İlk turda Gemini anahtarı, gerçek öğrenci karnesi veya ücretli bir hizmet gerekmiyor.** Örnek karne uygulamanın içinde hazır. Gerçek tarama ayrı ve isteğe bağlı bir bölümde.
 
+## Yerel geliştirmede iki öğretmenle hızlı deneme
+
+Node 22.15 veya üzeriyle proje kökünde çalış. `.env.local` içinde geliştirme veritabanı ve `ENABLE_DEV_LOGIN=true` ayarlı olmalı. Bu hesaplar şifresizdir. Sunucuyu yalnızca kendi bilgisayarında aç.
+
+1. `npm run seed:dev` ile test hesaplarını ve altı öğrenciyi ekle. Tekrar çalıştırmak mevcut kayıtları sıfırlamaz.
+2. `npm run dev -- --hostname 127.0.0.1 --port 3000` ile sunucuyu başlat. Android için [mobil kurulum adımlarını](../mobile/README.md) izle.
+3. [Giriş ekranında](http://localhost:3000) **Geliştirici Modu** bölümünden A ile gir. Deniz, Ece ve Can'ın programlarını ve denemelerini incele. Çıkış yapıp B ile gir. Ada, Mert ve Duru'yu görmelisin.
+4. Örnek planları değiştirmeden önce ikinci terminalde `node tests/dev-teachers.mjs` çalıştır. Test iki oturum açar ve karşılıklı öğrenci okuma ve güncelleme isteklerinin reddedildiğini kontrol eder.
+5. Kapatmak için `ENABLE_DEV_LOGIN=false` yap ve sunucuyu yeniden başlat.
+
 ## Nereden başlayayım?
 
 | Amacın | İzleyeceğin yol |

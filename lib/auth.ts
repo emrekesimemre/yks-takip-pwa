@@ -1,4 +1,6 @@
 import type { NextAuthOptions } from "next-auth";
+import CredentialsProvider from "next-auth/providers/credentials";
+import { devLoginEnabled, devTeachers } from "@/lib/dev-login";
 import GoogleProvider from "next-auth/providers/google";
 import { assertServerEnv } from "@/lib/env";
 import { ensureNextAuthUrl } from "@/lib/nextauth-url";
@@ -26,6 +28,18 @@ export const authOptions: NextAuthOptions = {
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
     }),
+    ...(devLoginEnabled() ? [CredentialsProvider({
+      id: "dev-teacher",
+      name: "Test Öğretmeni",
+      credentials: { teacher: { type: "text", label: "Öğretmen" } },
+      async authorize(credentials) {
+        if (!devLoginEnabled()) return null;
+        const teacher = devTeachers.find(t => t.id === credentials?.teacher);
+        if (!teacher) return null;
+        const access = await resolveStaffAccess(teacher.email);
+        return access.isTeacher && !access.isAdmin ? teacher : null;
+      },
+    })] : []),
   ],
   secret: process.env.NEXTAUTH_SECRET,
   callbacks: {
@@ -41,8 +55,16 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       const email = (user?.email ?? token.email)?.toLowerCase();
       if (email) {
+        // Recheck existing test sessions when the flag or roles change.
+        const isTestTeacher = devTeachers.some(t => t.email === email);
+        if (isTestTeacher && !devLoginEnabled()) {
+          return {};
+        }
         token.email = email;
         const access = await resolveStaffAccess(email);
+        if (isTestTeacher && (!access.isTeacher || access.isAdmin)) {
+          return {};
+        }
         token.isAdmin = access.isAdmin;
         token.isTeacher = access.isTeacher;
       }

@@ -1,3 +1,5 @@
+import { devLoginEnabled, devTeachers } from "@/lib/dev-login";
+import DevLogin from "@/components/DevLogin";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
@@ -110,6 +112,9 @@ export default async function Home() {
             ) : (
               <>
                 <LoginButton />
+                {devLoginEnabled() && (
+                  <DevLogin teachers={devTeachers.map(({ id, name }) => ({ id, name }))} />
+                )}
                 <p className="text-xs text-slate-400 text-center">
                   Sadece yetkilendirilmiş hesaplar giriş yapabilir.
                 </p>

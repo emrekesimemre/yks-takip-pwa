@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seed:dev": "node --experimental-strip-types scripts/seed-dev.mjs"
   },
   "dependencies": {
     "@ducanh2912/next-pwa": "^10.2.9",
