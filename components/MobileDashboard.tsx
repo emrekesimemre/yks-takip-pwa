@@ -17,6 +17,7 @@ import {
   FiArchive,
   FiArrowUpRight,
   FiCamera,
+  FiChevronDown,
   FiChevronRight,
   FiEdit2,
   FiPlus,
@@ -32,6 +33,7 @@ import { calculateExamTotalNet } from "@/utils/deneme";
 import { BrandIconMark } from "@/lib/brand-icon";
 import LogoutButton from "./LogoutButton";
 
+const recentExamLimit = 4;
 const filters = {
   all: "Tüm aktifler",
   behind: "Hedefi eksik",
@@ -79,7 +81,9 @@ export default function MobileDashboard({ loading = false, students, onAction, f
     [active, today],
   );
   const behind = rows.filter((r) => r.flags.behind);
-  const recent = useMemo(
+  const visibleBehind = behind.slice(0, 3);
+  const [showAllExams, setShowAllExams] = useState(false);
+  const exams = useMemo(
     () =>
       active
         .flatMap((student) => (student.mockExams ?? []).map((exam) => ({ student, exam })))
@@ -87,10 +91,11 @@ export default function MobileDashboard({ loading = false, students, onAction, f
           (a, b) =>
             (b.exam.addedAt ?? "").localeCompare(a.exam.addedAt ?? "") ||
             b.exam.date.localeCompare(a.exam.date),
-        )
-        .slice(0, 4),
+        ),
     [active],
   );
+  const remainingExams = exams.length - recentExamLimit;
+  const recent = showAllExams ? exams : exams.slice(0, recentExamLimit);
   const hasUploadTimes = recent.some((e) => e.exam.addedAt);
   const matches = (s: Student) =>
     lower(s.name).includes(lower(query.trim())) && (!grade || (s.grade || "12") === grade);
@@ -172,17 +177,24 @@ export default function MobileDashboard({ loading = false, students, onAction, f
               <span className="text-sm">Hedefi eksik</span>
             </button>
           </div>
-          <div className="mt-5 flex items-center justify-between">
-            <h2 className="font-bold">Haftalık hedefler</h2>
+          <div className="mt-5 flex items-center justify-between gap-2">
+            <h2 className="flex flex-wrap items-center gap-x-2 font-bold">
+              Haftalık hedefler
+              {visibleBehind.length < behind.length && (
+                <span className="whitespace-nowrap text-xs font-medium text-slate-500">
+                  {visibleBehind.length} / {behind.length}
+                </span>
+              )}
+            </h2>
             <button
-              className="min-h-11 text-sm font-semibold text-blue-700"
+              className="min-h-11 shrink-0 text-sm font-semibold text-blue-700"
               onClick={() => navigate("list", "behind")}
             >
               Tüm eksikler
             </button>
           </div>
           <div className={card + " divide-y divide-slate-100 px-4"}>
-            {behind.slice(0, 3).map(({ student, week }) => (
+            {visibleBehind.map(({ student, week }) => (
               <Link className="block py-3" key={student._id} href={detail(student)}>
                 <div className="mb-2 flex items-center gap-2 text-sm">
                   <span className="flex-1 truncate font-semibold">{student.name}</span>
@@ -212,8 +224,13 @@ export default function MobileDashboard({ loading = false, students, onAction, f
               </button>
             ))}
           </div>
-          <h2 className="mb-3 mt-6 font-bold">
+          <h2 className="mb-3 mt-6 flex items-center justify-between gap-2 font-bold">
             {hasUploadTimes ? "Son eklenen denemeler" : "Son denemeler"}
+            {remainingExams > 0 && (
+              <span className="shrink-0 text-xs font-medium text-slate-500">
+                {recent.length} / {exams.length}
+              </span>
+            )}
           </h2>
           <div className={card + " divide-y divide-slate-100 px-4"}>
             {recent.map(({ student, exam }) => (
@@ -235,6 +252,17 @@ export default function MobileDashboard({ loading = false, students, onAction, f
               </Link>
             ))}
             {!recent.length && <p className="py-4 text-sm text-slate-600">Henüz deneme eklenmedi.</p>}
+            {remainingExams > 0 && (
+              <button
+                type="button"
+                aria-expanded={showAllExams}
+                onClick={() => setShowAllExams((open) => !open)}
+                className="flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-blue-700"
+              >
+                {showAllExams ? "Daha az göster" : `${remainingExams} deneme daha göster`}
+                <FiChevronDown aria-hidden="true" className={showAllExams ? "rotate-180" : ""} />
+              </button>
+            )}
           </div>
         </>
       )}
