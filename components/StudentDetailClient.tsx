@@ -1,5 +1,11 @@
 "use client";
 
+import WeeklyPdfDialog from "./WeeklyPdfDialog";
+import { isAndroidApp } from "@/utils/exportPdf";
+import MobileNav from "./MobileNav";
+import { useMobile } from "./ui/useMobile";
+import { useAndroidBack } from "@/components/ui/useAndroidBack";
+
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -27,6 +33,7 @@ import {
 } from "@/utils/curriculum";
 import { normalizeSolvedQuestions, normalizeTopics } from "@/utils/student";
 import {
+  FiMessageSquare,
   FiArrowLeft,
   FiArchive,
   FiTrash2,
@@ -38,17 +45,22 @@ import {
   FiFileText,
 } from "react-icons/fi";
 
-import { describeWeek, topicTotalUpdate, weeklyAnswerUpdate, weeklyKey } from "@/utils/weekly";
+import { weekTotals, describeWeek, topicTotalUpdate, weeklyAnswerUpdate, weeklyKey } from "@/utils/weekly";
 import StudentTools from "@/components/StudentTools";
 import { changeStudent, deleteStudent, saveProgress, waitForSaves, type ProgressUpdate } from "@/utils/student-saves";
 
-type MainTab = "progress" | "weekly" | "exams" | "school";
+type MainTab = "progress" | "weekly" | "exams" | "school" | "meetings";
 
+const mobileLabels = {
+  weekly: "Haftalık Program", progress: "Konu İlerlemesi", exams: "Denemeler",
+  school: "Yazılılar", meetings: "Görüşmeler",
+};
 const tabs: { id: MainTab; label: string; icon: typeof FiBook }[] = [
   { id: "weekly", label: "Haftalık Plan", icon: FiCalendar },
   { id: "progress", label: "Genel İlerleme", icon: FiBook },
   { id: "exams", label: "Deneme Analizi", icon: FiBarChart2 },
   { id: "school", label: "Okul Notları", icon: FiBook },
+  { id: "meetings", label: "Görüşmeler", icon: FiMessageSquare },
 ];
 
 export default function StudentDetailClient({
@@ -63,9 +75,23 @@ export default function StudentDetailClient({
       setEditingStudent,
   } = useStudentStore();
   const router = useRouter();
+  useAndroidBack(true, () => {
+    if (window.history.length > 1) router.back();
+    else router.replace("/dashboard?view=list");
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [activeTab, setActiveTab] = useState<MainTab>(initialView === "weekly" ? "weekly" : "exams");
+  const mobile = useMobile();
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [selectedTab, setActiveTab] = useState<MainTab>(initialView === "weekly" ? "weekly" : "exams");
+  const activeTab = !mobile && selectedTab === "meetings" ? "weekly" : selectedTab;
+  const tabBar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!mobile) return;
+    const bar = tabBar.current;
+    const selected = bar?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (bar && selected) bar.scrollTo({ left: selected.offsetLeft - (bar.clientWidth - selected.offsetWidth) / 2 });
+  }, [activeTab, mobile, isLoading]);
   const [openScan, setOpenScan] = useState(initialView === "scan");
   const [isSaving, setIsSaving] = useState(false);
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
@@ -74,6 +100,7 @@ export default function StudentDetailClient({
   const [isDeleting, setIsDeleting] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showDevelopmentReport, setShowDevelopmentReport] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
   const [isPrintingWeekly, setIsPrintingWeekly] = useState(false);
   const saveVersionRef = useRef(0);
   const [saveResult, setSaveResult] = useState<"saved" | "error" | null>(null);
@@ -319,6 +346,11 @@ export default function StudentDetailClient({
   }, [persistUpdate]);
 
   const handleWeeklyPrint = () => {
+    if (mobile || isAndroidApp()) return setPdfOpen(true);
+    printWeek();
+  };
+
+  const printWeek = () => {
     setIsPrintingWeekly(true);
     requestAnimationFrame(() => {
       window.print();
@@ -389,6 +421,8 @@ export default function StudentDetailClient({
     currentStudent.grade,
     currentStudent.field, currentStudent.courseKeys,
   );
+  const week = describeWeek(currentStudent);
+  const { actual, target, percent } = weekTotals(week);
   const weeklySelected = [...new Set(currentStudent.weeklySelectedTopics)];
   const solvedQuestions = currentStudent.solvedQuestionsByCourse ?? {};
   const solvedQuestionsByTopic = currentStudent.solvedQuestionsByTopic ?? {};
@@ -422,19 +456,20 @@ export default function StudentDetailClient({
   })();
 
   return (
+    <>
     <PageTransition>
-      <div className="space-y-6 print:hidden w-full min-w-0 overflow-x-hidden">
+      <div className="mobile-dashboard space-y-6 max-md:space-y-3 max-md:pb-24 max-md:pt-[env(safe-area-inset-top)] print:hidden w-full min-w-0 overflow-x-hidden">
         {/* Hero header */}
         <div className="card-premium overflow-hidden">
           <div className="h-1.5 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
-          <div className="p-4 sm:p-6 flex flex-col gap-6">
+          <div className="p-4 sm:p-6 flex flex-col gap-6 max-md:gap-3">
             <div className="min-w-0 w-full">
               <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-blue-600 mb-3 font-medium transition-colors"
+                href={mobile ? "/dashboard?view=list" : "/dashboard"}
+                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-blue-600 mb-3 max-md:text-blue-700 max-md:min-h-10 font-medium transition-colors"
               >
                 <FiArrowLeft className="text-xs" />
-                Geri Dön
+                {mobile ? "Öğrenciler" : "Geri Dön"}
               </Link>
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                 <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-xl sm:text-2xl font-bold text-white shadow-lg shadow-blue-500/25 shrink-0">
@@ -460,7 +495,7 @@ export default function StudentDetailClient({
             </div>
 
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4 w-full">
-              <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0">
+              <div className="max-md:hidden relative w-20 h-20 sm:w-24 sm:h-24 shrink-0">
                 <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
                   <circle
                     cx="48"
@@ -524,7 +559,30 @@ export default function StudentDetailClient({
                     Kaydediliyor...
                   </motion.span>
                 )}
-                <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 w-full sm:w-auto">
+                <div className="flex md:hidden w-full items-center justify-between border-t border-slate-100 pt-1">
+                  <span className="text-sm font-semibold text-blue-700">Genel konu · %{overallProgress}</span>
+                  <button className="min-h-11 px-2 text-sm font-semibold text-slate-700"
+                    aria-expanded={actionsOpen} onClick={() => setActionsOpen(!actionsOpen)}>
+                    Öğrenci işlemleri {actionsOpen ? "−" : "+"}
+                  </button>
+                </div>
+                <div className="w-full md:hidden space-y-2 text-sm">
+                  <div className="h-1.5 rounded-full bg-slate-100">
+                    <div className="h-full rounded-full bg-blue-600" style={{width: overallProgress + "%"}} />
+                  </div>
+                  <div className="flex justify-between gap-2 font-semibold">
+                    <span>Haftalık hedef</span>
+                    <span>{percent === null ? "Hedef yok" : "%" + percent}</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-100">
+                    <div className="h-full rounded-full bg-teal-600" style={{width: Math.min(100, percent ?? 0) + "%"}} />
+                  </div>
+                  <div className="flex justify-between text-xs text-slate-600">
+                    <span>{actual} / {target} soru</span>
+                    {target > 0 && <span>{actual >= target ? "Hedef tamamlandı" : (target - actual) + " soru kaldı"}</span>}
+                  </div>
+                </div>
+                <div className={`flex flex-wrap items-center justify-center sm:justify-end gap-2 w-full sm:w-auto max-md:[&>button]:min-h-11 ${actionsOpen ? "" : "max-md:hidden"}`}>
                   <button
                     disabled={isSaving}
                     onClick={() => setShowDevelopmentReport(true)}
@@ -582,30 +640,20 @@ export default function StudentDetailClient({
 
         {/* Tabs */}
         <div className="card-premium overflow-hidden">
-          <div className="relative flex border-b border-slate-100">
-            {tabs.map(({ id, label, icon: Icon }) => (
+          <div ref={tabBar} aria-label="Öğrenci bölümleri" role="group" className="relative flex max-md:overflow-x-auto [scrollbar-width:none] border-b border-slate-100">
+            {tabs.filter(t => mobile || t.id !== "meetings").map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
+                aria-pressed={activeTab === id}
                 onClick={() => { setOpenScan(false); setActiveTab(id); }}
-                className={`relative flex-1 flex items-center justify-center gap-2 py-4 text-sm font-semibold transition-colors ${
+                className={`relative max-md:flex-none max-md:whitespace-nowrap max-md:px-4 md:flex-1 flex items-center justify-center gap-2 py-4 text-sm font-semibold transition-colors ${
                   activeTab === id
                     ? "text-blue-700"
                     : "text-slate-500 hover:text-slate-700 hover:bg-slate-50/80"
                 }`}
               >
                 <Icon className="text-base" />
-                <span className="hidden sm:inline">{label}</span>
-                <span className="sm:hidden">
-                  {id === "progress"
-                    ? "İlerleme"
-                    : id === "weekly"
-                      ? "Plan"
-                      : id === "exams"
-                        ? "Deneme"
-                        : id === "school"
-                          ? "Okul"
-                          : "Diğer"}
-                </span>
+                <span>{mobile ? mobileLabels[id] : label}</span>
                 {activeTab === id && (
                   <motion.div
                     layoutId="activeTab"
@@ -626,13 +674,15 @@ export default function StudentDetailClient({
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.25 }}
               >
-                {activeTab === "progress" ? (
+                {activeTab === "meetings" ? (
+                  <StudentTools student={currentStudent} disabled={isSaving || isDeleting} meetingsOnly />
+                ) : activeTab === "progress" ? (
                   <GeneralProgressTab
                     courseKeys={currentStudent.courseKeys}
                     grade={currentStudent.grade}
                     field={currentStudent.field}
                     topics={currentStudent.topics}
-                    week={describeWeek(currentStudent)}
+                    week={week}
                     onUpdateActual={(id, value) => {
                       const student = useStudentStore.getState().currentStudent;
                       if (!student) return;
@@ -698,6 +748,8 @@ export default function StudentDetailClient({
         </div>
       </div>
 
+      {pdfOpen && <WeeklyPdfDialog student={currentStudent} onClose={() => setPdfOpen(false)}
+        onPrint={() => { setPdfOpen(false); printWeek(); }} />}
       <WeeklyPlanPrintView
         weeklyNote={currentStudent.weeklyNote}
         courseKeys={currentStudent.courseKeys}
@@ -772,5 +824,8 @@ export default function StudentDetailClient({
         onCancel={() => setShowResetConfirm(false)}
       />
     </PageTransition>
+    {mobile && <MobileNav tab="list" navigate={tab =>
+      router.push(tab === "summary" ? "/dashboard" : "/dashboard?view=" + tab)} />}
+    </>
   );
 }

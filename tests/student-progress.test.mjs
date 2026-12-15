@@ -763,3 +763,31 @@ test("server dates new exams and keeps the original insertion time on edits", ()
   const legacy = change({ ...sample(), mockExams: [added] }, { mockExams: [added] });
   assert.equal(legacy.mockExams[0].addedAt, undefined);
 });
+
+test("TYT quick entry stores both totals, warns on missing answers and counts each subject once", async () => {
+  const { createEmptyCourseResults, mergeCourseResults } = await import("../utils/deneme.ts");
+  const { incompleteTyt, tytSummary } = await import("../utils/exam-checks.ts");
+  const scores = [
+    lesson("TYT-Turkce", 30, 8, 2),
+    lesson("TYT-Matematik", 25, 10, 5),
+    lesson("TYT-Sosyal", 15, 4, 1),
+    lesson("TYT-Fen", 12, 6, 2),
+  ];
+  const blank = createEmptyCourseResults("TYT");
+  assert.equal(blank.length, 11);
+  for (const score of scores) assert.ok(blank.some(c => c.courseKey === score.courseKey));
+  const rows = mergeCourseResults("TYT", scores);
+  assert.equal(rows.length, 11);
+  assert.equal(incompleteTyt("TYT", rows), "");
+  assert.equal(incompleteTyt("AYT", scores.slice(1)), "");
+  assert.equal(calculateExamTotalNet(exam(rows)), 75);
+  const saved = change(sample(), { mockExams: [exam(scores)] }).mockExams[0];
+  assert.equal(calculateExamTotalNet(saved), 75);
+  assert.match(incompleteTyt("TYT", [lesson("TYT-Turkce", 30, 7, 3), scores[1],
+    scores[2], lesson("TYT-Fen", 12, 6, 0)]), /118\/120/);
+  const parts = [lesson("TYT-Fizik", 4, 2, 1), lesson("TYT-Kimya", 4, 2, 1), lesson("TYT-Biyoloji", 4, 2, 0)];
+  const total = tytSummary(parts, "TYT-Fen");
+  assert.deepEqual([total.correct, total.wrong, total.empty], [12, 6, 2]);
+  assert.equal(calculateExamTotalNet(exam([...scores, ...parts])), 75);
+  assert.equal(incompleteTyt("TYT", [...scores, ...parts]), "");
+});

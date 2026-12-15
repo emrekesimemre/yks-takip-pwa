@@ -2,7 +2,7 @@
 
 Bu rehberle bir öğretmenin haftasını baştan sona deneyebilirsin. Önce hayalî öğrenciler oluşturacak, sonra ödev verecek, deneme sonuçlarını inceleyecek ve bir velinin ne göreceğini kontrol edeceksin. Son olarak sınıf değişikliğini ve arşivlemeyi kontrol edeceksin.
 
-**İlk turda Gemini anahtarı, gerçek öğrenci karnesi veya ücretli bir hizmet gerekmiyor.** Örnek karne uygulamanın içinde hazır. Gerçek tarama ayrı ve isteğe bağlı bir bölümde.
+**İlk turda Gemini anahtarı, gerçek öğrenci karnesi veya ücretli bir hizmet gerekmiyor.** Örnek karne yalnızca yerel geliştirme sürümünde bulunur. Gerçek tarama ayrı ve isteğe bağlı bir bölümde.
 
 ## Yerel geliştirmede iki öğretmenle hızlı deneme
 
@@ -13,6 +13,14 @@ Node 22.15 veya üzeriyle proje kökünde çalış. `.env.local` içinde gelişt
 3. [Giriş ekranında](http://localhost:3000) **Geliştirici Modu** bölümünden A ile gir. Deniz, Ece ve Can'ın programlarını ve denemelerini incele. Çıkış yapıp B ile gir. Ada, Mert ve Duru'yu görmelisin.
 4. Örnek planları değiştirmeden önce ikinci terminalde `node tests/dev-teachers.mjs` çalıştır. Test iki oturum açar ve karşılıklı öğrenci okuma ve güncelleme isteklerinin reddedildiğini kontrol eder.
 5. Kapatmak için `ENABLE_DEV_LOGIN=false` yap ve sunucuyu yeniden başlat.
+
+## Faz 2.1 mobil kontrolleri
+
+1. **Öğrenciler** bölümünden bir öğrenciye gir. Alt menüde Öğrenciler seçili kalmalı. Genel konu yüzdesi ve haftalık soru hedefi ayrı görünmeli. 120 soru hedefi ve 80 çözüm için haftalık oran %67, kalan 40 sorudur.
+2. **Denemeler → Yeni Deneme Ekle → TYT → Hızlı giriş** bölümünde doğru, yanlış ve boş sayılarını Türkçe için 30/8/2, Matematik için 25/10/5, Sosyal için 15/4/1 ve Fen için 12/6/2 gir. Toplam 75 net olmalı. Fen boşunu 1 yapınca eksik soru uyarısı çıkmalı.
+3. **Detaylı giriş** seçeneğinde önce iptal et ve sayıların korunduğunu kontrol et. Sonra geçişi onayla. Türkçe ve Matematik korunmalı. Alt dersleri girip hızlı görünüme dönünce Sosyal ve Fen otomatik toplanmalı. Alt dersleri değiştirmek için detaylı görünüme dön.
+4. **Deneme Karnesi (PDF)** ekranında ders, net ve doğru/yanlış/boş bilgileri yatay kaydırma olmadan görünmeli. Kapatınca alt menü geri gelmeli.
+5. **Haftalık Program → PDF / Yazdır** ile önizlemeyi aç. Android’de **PDF kaydet**, **Paylaş** ve **Yazdır** seçeneklerini ayrı ayrı dene. Test için kaydetmeden, paylaşmadan ve yazdırmadan geri dönmen yeterli.
 
 ## Nereden başlayayım?
 
@@ -183,7 +191,7 @@ Uygulama bilgisayarında zaten açık ve doğru ortam kontrol edildiyse doğruda
 
 4. **+ Konu** düğmesine bas. Ders olarak **Geometri**, konu olarak **Çemberde Açı** yaz. 1 soru, 0 doğru, 1 yanlış, 0 boş gir. Kendiliğinden “Doğruda Açı” seçilmemeli.
 5. **Müfredatta ara ve listeden seç** alanından bir konu seç. Eşleşme adının değiştiğini gör. Sonra **Özgün adı kullan** düğmesine bas. Çemberde Açı adı korunmalı.
-6. **Yalnızca Çemberde Açı** satırında **Ödev ver** kutusunu işaretle. Sözcükte Anlam seçilmesin. İsim kontrolünü ve “Ders ve konu sayılarını belgeyle karşılaştırdım” kutusunu onayla. **Kaydet · 1 ödev** düğmesine bas.
+6. **Yalnızca Çemberde Açı** satırında **Ödev ver** kutusunu işaretle. Sözcükte Anlam seçilmesin. İsim kontrolünü ve “Ders ve konu sayılarını belgeyle karşılaştırdım” kutusunu onayla. **Kaydet · 1 ödev** düğmesine bas. Örnek karne kısmi olduğu için **Eksik kaydet** seçeneğini onayla.
 7. Yenile. Kaydettiğin denemeyi açıp konularına bak. Ardından **Haftalık Plan** bölümüne geç.
 8. Aynı hazır karneyi tekrar aç. Aynı tarih ve adı kullan. Tekrar kayıt uyarısını görüp pencereyi kapat. Kaydetmeden kapatma sorusu çıkarsa onayla.
 

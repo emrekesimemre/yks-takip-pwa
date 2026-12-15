@@ -5,7 +5,8 @@ import { describeWeek, weekTotals } from "@/utils/weekly";
 import { changeStudent, deleteStudent, waitForSaves } from "@/utils/student-saves";
 
 import MobileDashboard from "./MobileDashboard";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useMobile } from "./ui/useMobile";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { useStudentStore, type Student } from "@/store/useStudentStore";
@@ -59,16 +60,8 @@ function formatGradeLabel(grade?: string, field?: string): string {
   return `12. Sınıf${fText}`;
 }
 
-const mobileQuery = "(width < 48rem)";
-function subscribeWidth(listener: () => void) {
-  const media = window.matchMedia(mobileQuery);
-  media.addEventListener("change", listener);
-  return () => media.removeEventListener("change", listener);
-}
-
 export default function DashboardClient() {
-  const mobile = useSyncExternalStore(subscribeWidth,
-    () => window.matchMedia(mobileQuery).matches, () => false);
+  const mobile = useMobile();
   const {
     students,
     setStudents,

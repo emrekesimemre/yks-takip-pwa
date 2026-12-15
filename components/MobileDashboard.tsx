@@ -1,5 +1,9 @@
 "use client";
 
+import { useAndroidBack } from "@/components/ui/useAndroidBack";
+
+import { useSearchParams } from "next/navigation";
+import MobileNav, { tabs, type Tab } from "./MobileNav";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useMemo, useState } from "react";
@@ -9,9 +13,7 @@ import {
   FiCamera,
   FiChevronRight,
   FiEdit2,
-  FiGrid,
   FiPlus,
-  FiPlusCircle,
   FiSearch,
   FiTarget,
   FiUser,
@@ -24,13 +26,6 @@ import { calculateExamTotalNet } from "@/utils/deneme";
 import { BrandIconMark } from "@/lib/brand-icon";
 import LogoutButton from "./LogoutButton";
 
-const tabs = [
-  ["summary", "Özet", FiGrid],
-  ["list", "Öğrenciler", FiUsers],
-  ["quick", "Hızlı İşlem", FiPlusCircle],
-  ["profile", "Profil", FiUser],
-] as const;
-
 const filters = {
   all: "Tüm aktifler",
   behind: "Hedefi eksik",
@@ -39,7 +34,7 @@ const filters = {
   archive: "Arşiv",
 };
 type Filter = keyof typeof filters;
-type Tab = (typeof tabs)[number][0];
+
 type Props = {
   students: Student[];
   onAction: (action: { student: Student; action: "archive" | "restore" | "delete" }) => void;
@@ -54,7 +49,9 @@ const lower = (s: string) => s.toLocaleLowerCase("tr-TR");
 export default function MobileDashboard({ students, onAction, formatGrade }: Props) {
   const { data } = useSession();
   const { setAddModalOpen, setEditingStudent } = useStudentStore();
-  const [tab, setTab] = useState<Tab>("summary");
+  const view = useSearchParams().get("view");
+  const tab = tabs.find(([key]) => key === view)?.[0] ?? "summary";
+  useAndroidBack(tab !== "summary", () => navigate("summary"));
   const [query, setQuery] = useState("");
   const [grade, setGrade] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -94,7 +91,10 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
   );
 
   function navigate(next: Tab, selected: Filter = "all") {
-    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === "summary") url.searchParams.delete("view");
+    else url.searchParams.set("view", next);
+    window.history.replaceState(null, "", url);
     setQuery("");
     setGrade("");
     setFilter(selected);
@@ -362,22 +362,7 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
         </section>
       )}
 
-      <nav
-        aria-label="Öğretmen menüsü"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_#17255408] print:hidden"
-      >
-        {tabs.map(([key, label, Icon]) => (
-          <button
-            key={key}
-            aria-current={tab === key ? "page" : undefined}
-            onClick={() => navigate(key)}
-            className="flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-semibold text-slate-500 aria-[current=page]:text-blue-700"
-          >
-            <Icon size={22} strokeWidth={tab === key ? 2.5 : 1.8} />
-            {label}
-          </button>
-        ))}
-      </nav>
+      <MobileNav tab={tab} navigate={navigate} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { prepareScanFile } from "@/utils/scan-file";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import {
 } from "@/data/denemeCourses";
 import {
   courseKey,
+  incompleteTyt,
   count,
   duplicateExam,
   examError,
@@ -276,6 +278,7 @@ function Review({
         Dersler ·{" "}
         {error ? "Kontrol gerekli" : calculateExamTotalNet(exam) + " net"}
       </h3>
+      {incompleteTyt(type, courses) && <p role="status" className="text-amber-800">{incompleteTyt(type, courses)}</p>}
       {totals.rows.length < courses.length && (
         <p>Özet ve alt dersler birlikte okundu. Toplam bir kez sayılır.</p>
       )}
@@ -539,6 +542,21 @@ export default function UploadMockExamModal({
   onSave,
 }: Props) {
   const ask = useConfirm();
+  const [preparing, setPreparing] = useState(false);
+  async function selectFile(input: HTMLInputElement) {
+    const selected = input.files?.[0];
+    input.value = "";
+    if (!selected) return;
+    setPreparing(true);
+    setFile(null);
+    try {
+      setFile(await prepareScanFile(selected));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Dosya hazırlanamadı.");
+    } finally {
+      setPreparing(false);
+    }
+  }
   const [file, setFile] = useState<File | null>(null);
   const [scan, setScan] = useState<Scan | null>(null);
   const [key, setKey] = useState("");
@@ -591,6 +609,8 @@ export default function UploadMockExamModal({
     }
   }
   async function accept(exam: MockExam, plan: string[]) {
+    const warning = incompleteTyt(exam.type, exam.courses);
+    if (warning && !await ask(warning + " Yine de kaydedilsin mi?", "Eksik kaydet")) return;
     setSaving(true);
     try {
       if (await onSave(exam, plan)) {
@@ -602,7 +622,7 @@ export default function UploadMockExamModal({
     }
   }
   return (
-    <AnimatedModal
+    <AnimatedModal mobilePage
       isOpen
       onClose={close}
       className="bg-white w-full max-w-6xl rounded-2xl p-4 sm:p-6 max-h-[92dvh] overflow-auto text-slate-800"
@@ -616,13 +636,27 @@ export default function UploadMockExamModal({
       <fieldset disabled={saving} className="space-y-4 min-w-0 text-sm">
         {!scan && (
           <>
-            <p className="rounded-xl bg-amber-50 p-3">
-              Her tarama seçili dosyayı Google Gemini’ye gönderir ve bir istek
-              kullanır. Ücretsiz katmanda içerikler ürün geliştirmede
-              kullanılabilir. Kişisel bilgileri kapatın. Örnek karne ve manuel
-              giriş kota kullanmaz.
-            </p>
-            <fieldset disabled={busy} className="space-y-3">
+            <fieldset disabled={busy || preparing} className="space-y-3">
+              {!file && <p className="text-slate-600">Tek bir karne seçin. Öğrencinin kişisel bilgilerini önceden kapatın.</p>}
+              {!file && <div className="grid gap-3">
+                {([
+                  ["Kamerayla çek", "image/*", true],
+                  ["Fotoğraf seç", "image/jpeg,image/png", false],
+                  ["PDF seç", "application/pdf", false],
+                ] as const).map(([label, accept, camera]) => (
+                  <label key={label} className={`relative flex min-h-12 items-center justify-center rounded-xl font-semibold focus-within:ring-2 ${camera ? "bg-indigo-600 text-white md:hidden" : "bg-indigo-50 text-indigo-800"}`}>
+                    {label}
+                    <input type="file" accept={accept} capture={camera ? "environment" : undefined}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      onChange={e => void selectFile(e.currentTarget)} />
+                  </label>
+                ))}
+              </div>}
+              {file && <>
+                <p className="rounded-xl bg-amber-50 p-3">
+                  Tarama, seçili dosyayı Google Gemini’ye gönderir ve bir istek kullanır.
+                  Ücretsiz katmanda veriler ürün geliştirmede kullanılabilir. Kişisel bilgileri kapatın.
+                </p>
               <label className="block">
                 Gemini API anahtarı · yalnızca bu pencere açıkken tutulur
                 <input
@@ -645,31 +679,11 @@ export default function UploadMockExamModal({
                 AI Studio’da projemin Free Tier olduğunu doğruladım ve belgeyi
                 paylaşmayı onaylıyorum.
               </label>
-              <label className="block">
-                PDF, JPG, PNG · dosya başına tek karne · en fazla 4 MB
-                <input
-                  className="block w-full mt-2 file:rounded-xl file:bg-indigo-50 file:p-3"
-                  type="file"
-                  accept="image/jpeg,image/png,application/pdf"
-                  onChange={(e) => {
-                    const selected = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!selected) return;
-                    if (
-                      !selected.size ||
-                      selected.size > 4000000 ||
-                      !["image/jpeg", "image/png", "application/pdf"].includes(
-                        selected.type,
-                      )
-                    ) {
-                      toast.error("Dosya türü veya boyutu uygun değil.");
-                      return;
-                    }
-                    setFile(selected);
-                  }}
-                />
-              </label>
-              {!file && (
+              </>}
+              <p role="status" className="text-xs text-slate-600">
+                {preparing ? "Fotoğraf hazırlanıyor…" : "JPG ve PNG fotoğraflar yüklemeden önce sıkıştırılır. PDF en fazla 4 MB olabilir."}
+              </p>
+              {process.env.NODE_ENV === "development" && !file && (
                 <button className={action} onClick={() => setScan(example)}>
                   Örnek karneyle dene
                 </button>
@@ -703,7 +717,7 @@ export default function UploadMockExamModal({
                 "lg:sticky lg:top-0 min-w-0 space-y-2"
               }
             >
-              <p className="break-all">{file.name}</p>
+              <p className="break-all">{file.name} · {Math.ceil(file.size / 1000)} KB</p>
               <Preview key={file.name + file.lastModified} file={file} />
               {!busy && !scan && (
                 <button

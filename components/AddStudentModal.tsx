@@ -252,7 +252,7 @@ function StudentForm({
           />
         </div>
 
-        <div className="flex justify-end gap-3 pt-4">
+        <div className="flex justify-end gap-3 pt-4 max-md:sticky max-md:bottom-0 max-md:bg-white max-md:pb-2">
           <button
             type="button"
             onClick={onClose}
@@ -289,7 +289,7 @@ export default function AddStudentModal() {
   const formKey = isEditMode ? `edit-${editingStudent._id}` : "add";
 
   return (
-    <AnimatedModal
+    <AnimatedModal mobilePage
       isOpen={isOpen}
       onClose={handleClose}
       className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden"

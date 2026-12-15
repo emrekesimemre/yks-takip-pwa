@@ -213,9 +213,9 @@ export default function SchoolGradesTab({
       </div>
 
       {/* Ders tablosu */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
-        <table className="w-full text-sm min-w-max">
-          <thead>
+      <div className="md:bg-white md:rounded-2xl md:border md:border-slate-200 md:shadow-sm md:overflow-x-auto">
+        <table className="w-full text-sm md:min-w-max max-md:block">
+          <thead className="max-md:hidden">
             <tr className="bg-slate-50 border-b border-slate-200">
               {/* Sticky Sütun Başlığı */}
               <th className="text-left px-4 py-3 text-slate-500 font-medium w-44 sticky left-0 bg-slate-50 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
@@ -235,7 +235,7 @@ export default function SchoolGradesTab({
               <th className="w-10" />
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-md:block max-md:space-y-3">
             {allSubjects.map((subject, idx) => {
               const termEntries = getEntries(schoolGrades, subject, activeTerm);
               const avg = calcAverage(termEntries);
@@ -245,13 +245,13 @@ export default function SchoolGradesTab({
                 <tr
                   key={subject}
                   // "group" class'ı hover efektinin sticky td'ye de geçmesi için eklendi
-                  className={`group border-b border-slate-100 hover:bg-slate-50 transition-colors ${
+                  className={`group max-md:grid max-md:grid-cols-3 max-md:rounded-xl max-md:border max-md:p-2 border-b border-slate-100 hover:bg-slate-50 transition-colors ${
                     isEvenRow ? "bg-white" : "bg-slate-50/50"
                   }`}
                 >
                   {/* Sticky Hücre */}
                   <td
-                    className={`px-4 py-3 font-medium text-slate-700 sticky left-0 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)] transition-colors group-hover:bg-slate-50 ${
+                    className={`max-md:col-span-3 max-md:break-words px-4 py-3 font-medium text-slate-700 md:sticky left-0 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)] transition-colors group-hover:bg-slate-50 ${
                       isEvenRow ? "bg-white" : "bg-slate-50"
                     }`}
                   >
@@ -263,7 +263,8 @@ export default function SchoolGradesTab({
                       (e) => e.examIndex === examIndex,
                     );
                     return (
-                      <td key={examIndex} className="px-3 py-2 text-center">
+                      <td key={examIndex} className="max-md:px-1 px-3 py-2 text-center">
+                        <span className="md:hidden block text-xs text-slate-500 mb-1">{examIndex}. Yazılı</span>
                         <input
                           type="number"
                           min={0}
@@ -288,15 +289,15 @@ export default function SchoolGradesTab({
                               e.target.value,
                             );
                           }}
-                          className="w-20 text-center border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 transition-all placeholder-slate-300"
+                          className="w-20 max-md:w-full max-md:min-h-11 text-center border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 transition-all placeholder-slate-300"
                         />
                       </td>
                     );
                   })}
                   <td
-                    className={`px-3 py-2 text-center text-sm ${avgColor(avg)}`}
+                    className={`max-md:col-span-2 px-3 py-2 text-center text-sm ${avgColor(avg)}`}
                   >
-                    {avg !== null ? avg : "—"}
+                    <span className="md:hidden">Ortalama · </span>{avg !== null ? avg : "—"}
                   </td>
                   <td className="px-2 py-2 text-center">
                     <button
@@ -304,7 +305,7 @@ export default function SchoolGradesTab({
                       disabled={!termEntries.length && (subjects.includes(subject) || schoolGrades.some(g => g.subject === subject))}
                       title={termEntries.length ? `${activeTerm}. dönem notlarını sil` : "Boş özel dersi kaldır"}
                       aria-label={termEntries.length ? `${subject} ${activeTerm}. dönem notlarını sil` : `${subject} dersini kaldır`}
-                      className="text-slate-300 hover:text-red-400 transition-colors p-1"
+                      className="max-md:size-11 max-md:text-slate-500 text-slate-300 hover:text-red-400 transition-colors p-1"
                     >
                       <FiTrash2 size={14} />
                     </button>
@@ -331,7 +332,7 @@ export default function SchoolGradesTab({
           onChange={(e) => setCustomSubject(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleAddCustomSubject()}
           placeholder="Ekstra ders adı (ör. İkinci Dil)"
-          className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 max-w-xs"
+          className="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 max-w-xs"
         />
         <button
           onClick={handleAddCustomSubject}

@@ -23,7 +23,7 @@ export default function CourseSolvedQuestionsInput({
 
   const displayValue = isFocused ? local : value ? String(value) : (disabled ? "0" : "");
   const inputClassName = compact
-    ? "w-16 px-1.5 py-0.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 bg-white transition-all disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
+    ? "w-16 max-md:min-h-11 max-md:text-base px-1.5 py-0.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 bg-white transition-all disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
     : "w-24 px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 bg-white transition-all disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed";
 
   const commit = () => {
@@ -70,7 +70,7 @@ export default function CourseSolvedQuestionsInput({
   }
 
   return (
-    <div className="flex items-center gap-2 mt-2 pt-2 border-t border-slate-100">
+    <div className="flex max-md:flex-wrap items-center gap-2 mt-2 pt-2 border-t border-slate-100">
       <label className="text-xs text-slate-500 shrink-0 font-medium">
         {label}
       </label>

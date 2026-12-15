@@ -1,5 +1,7 @@
 "use client";
 
+import { useAndroidBack } from "@/components/ui/useAndroidBack";
+
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -22,7 +24,7 @@ import {
 } from "react-icons/fi";
 import { isReportToken } from "@/lib/report-token";
 import { FaWhatsapp } from "react-icons/fa";
-import { downloadPdfBlob, generateReportPdfBlob } from "@/utils/exportPdf";
+import { androidPdf, isAndroidApp, pdfCancelled, downloadPdfBlob, generateReportPdfBlob } from "@/utils/exportPdf";
 
 import type { Student } from "@/store/useStudentStore";
 import { changeStudent } from "@/utils/student-saves";
@@ -47,6 +49,7 @@ type Props = {
 
 export default function DevelopmentReportModal(props: Readonly<Props>) {
   const { isOpen, onClose } = props;
+  useAndroidBack(isOpen, onClose, 50);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -97,10 +100,11 @@ function DevelopmentReportBody({
   const [copiedLink, setCopiedLink] = useState(false);
 
   const handlePrint = () => {
-    window.print();
+    if (isAndroidApp()) void handleDownloadPdf("print");
+    else window.print();
   };
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (action: "print" | "save" = "save") => {
     if (!reportRef.current) return;
     setIsProcessingPdf(true);
     toast.info("PDF hazırlanıyor, lütfen bekleyin...");
@@ -109,9 +113,12 @@ function DevelopmentReportBody({
         reportRef.current,
         studentName,
       );
-      downloadPdfBlob(blob, file.name);
+      if (isAndroidApp()) await androidPdf(file, action);
+      else downloadPdfBlob(blob, file.name);
+      if (action === "print") return;
       toast.success("PDF başarıyla indirildi.");
     } catch (err) {
+      if (pdfCancelled(err)) return;
       console.error("PDF indirme hatası:", err);
       toast.error("PDF oluşturulurken bir hata meydana geldi.");
     } finally {
@@ -161,6 +168,7 @@ function DevelopmentReportBody({
       );
 
       // 2. Mobil Cihaz / PWA (iPhone / Android) -> Doğrudan WhatsApp paylaşım menüsünü açar
+      if (isAndroidApp()) return await androidPdf(file, "share");
       const isMobileDevice =
         typeof navigator !== "undefined" &&
         /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);

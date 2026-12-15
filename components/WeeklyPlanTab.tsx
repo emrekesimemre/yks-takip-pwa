@@ -51,6 +51,7 @@ export default function WeeklyPlanTab({
   onPrint,
   onResetWeeklyPlan,
 }: Props) {
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const note = draft ?? weeklyNote;
   const dirty = note.trim() !== weeklyNote;
@@ -102,7 +103,7 @@ export default function WeeklyPlanTab({
             Konuyu seçip soru hedefini girin. Çözülen soru sayısını İlerleme sekmesine girin.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex max-md:flex-wrap items-center gap-2 shrink-0">
           <motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
@@ -158,6 +159,8 @@ export default function WeeklyPlanTab({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {Object.entries(grouped).map(([group, groupTopics]) => {
             const { exam, course } = groupTopics[0];
+            const open = expanded === group;
+            const selected = groupTopics.filter(t => weeklySelectedTopics.includes(t.id)).length;
             const weeklySolved = courseTarget(week, exam, course, weeklySolvedQuestionsByCourse);
 
             return (
@@ -165,7 +168,14 @@ export default function WeeklyPlanTab({
                 key={group}
                 className="rounded-xl border border-slate-100 bg-slate-50/50 p-4"
               >
-                <div className="border-b border-slate-100 pb-3 mb-3">
+                <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : group)}
+                  className="md:hidden min-h-12 w-full flex items-center justify-between text-left gap-2">
+                  <span className="font-semibold">{group}
+                    <span className="block text-xs text-blue-700">{selected} konu seçili · {weeklySolved} soru</span>
+                  </span>
+                  <span className="text-xl text-blue-700">{open ? "−" : "+"}</span>
+                </button>
+                <div className="hidden md:block border-b border-slate-100 pb-3 mb-3">
                   <h3 className="font-bold text-base text-slate-800">
                     {group}
                   </h3>
@@ -176,7 +186,7 @@ export default function WeeklyPlanTab({
                     disabled
                   />
                 </div>
-                <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
+                <div className={`space-y-1 md:max-h-72 md:overflow-y-auto md:pr-1 ${open ? "mt-3 md:mt-0" : "max-md:hidden"}`}>
                   {groupTopics.map((topic) => {
                     const isSelected = weeklySelectedTopics.includes(topic.id);
                     const topicWeeklySolved = getTopicSolvedCount(
@@ -193,7 +203,7 @@ export default function WeeklyPlanTab({
                         }`}
                       >
                         <label
-                          className="mt-0.5 shrink-0 cursor-pointer"
+                          className="mt-0.5 shrink-0 cursor-pointer max-md:flex max-md:items-center max-md:gap-3 max-md:min-h-11 max-md:w-full"
                           aria-label={`${topic.title} seç`}
                         >
                           <input
@@ -202,10 +212,11 @@ export default function WeeklyPlanTab({
                             onChange={() =>
                               onToggleWeeklySelection(topic.id, !isSelected)
                             }
-                            className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                            className="w-4 h-4 max-md:size-6 max-md:shrink-0 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
                           />
+                          <span className="md:hidden text-sm text-slate-700">{topic.title}</span>
                         </label>
-                        <span className="flex-1 min-w-0 text-sm text-slate-700 leading-snug">
+                        <span className="max-md:hidden flex-1 min-w-0 text-sm text-slate-700 leading-snug">
                           {topic.title}
                         </span>
                         {isSelected && (
