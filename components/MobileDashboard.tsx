@@ -69,7 +69,7 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
         return {
           student,
           week,
-          flags: { ...weeklyFlags(student, today), behind: week.actual < week.target },
+          flags: weeklyFlags(student, today, week),
         };
       }),
     [active, today],

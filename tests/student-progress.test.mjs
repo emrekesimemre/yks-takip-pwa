@@ -329,16 +329,27 @@ test("updates omit legacy history and reject obsolete actions and future meeting
   assert.deepEqual(fields, { notes: "new" });
 });
 
+test("weekly deficit uses actual counts, including near-complete and zero targets", () => {
+  const s = sample();
+  for (const [actual, target, behind] of [[0,0,false], [0,20,true], [999,1000,true], [20,20,false], [21,20,false]]) {
+    s.weeklySolvedQuestionsByTopic["tyt-tur-1"] = target;
+    s.weeklyActualByTopic["tyt-tur-1"] = actual;
+    assert.equal(weeklyFlags(s).behind, behind);
+  }
+});
+
 test("summary respects meeting interval, weekly plan and course selection", () => {
   const s = sample();
   assert.deepEqual(weeklyFlags(s, "2026-12-14"), {
     all: true,
+    behind: true,
     missing: false,
     overdue: true,
   });
   s.weeklySelectedTopics = [];
   assert.deepEqual(weeklyFlags(s, "2026-12-13"), {
     all: true,
+    behind: false,
     missing: true,
     overdue: false,
   });

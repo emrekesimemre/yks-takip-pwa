@@ -1,6 +1,5 @@
 "use client";
 
-import ExamInsights from "./ExamInsights";
 import AddMockExamModal from "@/components/AddMockExamModal";
 import ConfirmModal from "@/components/ConfirmModal";
 import MockExamReportModal from "@/components/MockExamReportModal";
@@ -46,6 +45,8 @@ import {
 type Props = {
   openScan?: boolean;
   onScanClose?: () => void;
+  filterType: string;
+  setFilterType: (type: string) => void;
   student: Student;
   studentName?: string;
   grade?: string;
@@ -60,7 +61,7 @@ type Props = {
 };
 
 export default function MockExamTab({
-  openScan, onScanClose,
+  openScan, onScanClose, filterType, setFilterType,
   student,
   studentName,
   grade,
@@ -78,7 +79,6 @@ export default function MockExamTab({
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<MockExam | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [filterType, setFilterType] = useState<string>("ALL");
   const [deleteTarget, setDeleteTarget] = useState<MockExam | null>(null);
 
   const availableExamTypes = getDenemeExamTypesForStudent(grade, field);
@@ -223,7 +223,6 @@ export default function MockExamTab({
         />
       </div>
 
-      {lastExam&&<ExamInsights student={student} type={lastExam.type} key={lastExam.type+lastExam.id}/>}
       {/* Son Deneme Konu Özeti */}
       {((lastExam?.topics && lastExam.topics.length > 0) ||
         (lastExam?.wrongTopics && lastExam.wrongTopics.length > 0)) && (

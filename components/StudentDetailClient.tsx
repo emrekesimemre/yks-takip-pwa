@@ -82,6 +82,7 @@ export default function StudentDetailClient({
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const mobile = useMobile();
+  const [examFilter, setExamFilter] = useState("ALL");
   const [actionsOpen, setActionsOpen] = useState(false);
   const [selectedTab, setActiveTab] = useState<MainTab>(initialView === "weekly" ? "weekly" : "exams");
   const activeTab = !mobile && selectedTab === "meetings" ? "weekly" : selectedTab;
@@ -423,6 +424,21 @@ export default function StudentDetailClient({
   );
   const week = describeWeek(currentStudent);
   const { actual, target, percent } = weekTotals(week);
+  const weeklyProgress = (
+    <div className="space-y-2 text-sm">
+      <div className="flex flex-wrap justify-between gap-2 font-semibold">
+        <span>Haftalık hedef</span>
+        <span>{percent === null ? "Hedef yok" : "%" + percent}</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-slate-100">
+        <div className="h-full rounded-full bg-teal-600" style={{width: Math.min(100, percent ?? 0) + "%"}} />
+      </div>
+      <div className="flex flex-wrap justify-between gap-x-2 text-xs text-slate-600">
+        <span>{actual} / {target} soru</span>
+        {target > 0 && <span>{actual >= target ? "Hedef tamamlandı" : (target - actual) + " soru kaldı"}</span>}
+      </div>
+    </div>
+  );
   const weeklySelected = [...new Set(currentStudent.weeklySelectedTopics)];
   const solvedQuestions = currentStudent.solvedQuestionsByCourse ?? {};
   const solvedQuestionsByTopic = currentStudent.solvedQuestionsByTopic ?? {};
@@ -494,7 +510,7 @@ export default function StudentDetailClient({
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 w-full">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-4 w-full">
               <div className="max-md:hidden relative w-20 h-20 sm:w-24 sm:h-24 shrink-0">
                 <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
                   <circle
@@ -541,7 +557,8 @@ export default function StudentDetailClient({
                 </div>
               </div>
 
-              <div className="flex flex-col items-center sm:items-end gap-2 w-full sm:w-auto">
+              <div className="hidden md:block w-64 shrink-0">{weeklyProgress}</div>
+              <div className="flex min-w-0 flex-col items-center md:items-end gap-2 w-full md:flex-1">
                 {!isSaving && saveResult === "saved" && (
                   <span role="status" className="text-xs text-emerald-700">Kaydedildi</span>
                 )}
@@ -570,17 +587,7 @@ export default function StudentDetailClient({
                   <div className="h-1.5 rounded-full bg-slate-100">
                     <div className="h-full rounded-full bg-blue-600" style={{width: overallProgress + "%"}} />
                   </div>
-                  <div className="flex justify-between gap-2 font-semibold">
-                    <span>Haftalık hedef</span>
-                    <span>{percent === null ? "Hedef yok" : "%" + percent}</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-slate-100">
-                    <div className="h-full rounded-full bg-teal-600" style={{width: Math.min(100, percent ?? 0) + "%"}} />
-                  </div>
-                  <div className="flex justify-between text-xs text-slate-600">
-                    <span>{actual} / {target} soru</span>
-                    {target > 0 && <span>{actual >= target ? "Hedef tamamlandı" : (target - actual) + " soru kaldı"}</span>}
-                  </div>
+                  {weeklyProgress}
                 </div>
                 <div className={`flex flex-wrap items-center justify-center sm:justify-end gap-2 w-full sm:w-auto max-md:[&>button]:min-h-11 ${actionsOpen ? "" : "max-md:hidden"}`}>
                   <button
@@ -630,7 +637,7 @@ export default function StudentDetailClient({
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">
               Notlar
             </p>
-            <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
+            <p className="text-sm text-slate-700 whitespace-pre-wrap wrap-anywhere leading-relaxed">
               {currentStudent.notes.trim()}
             </p>
           </div>
@@ -729,7 +736,7 @@ export default function StudentDetailClient({
                     onSave={handleSaveSchoolGrades}
                   />
                 ) : (
-                  <MockExamTab student={currentStudent} openScan={openScan} onScanClose={() => setOpenScan(false)}
+                  <MockExamTab student={currentStudent} filterType={examFilter} setFilterType={setExamFilter} openScan={openScan} onScanClose={() => setOpenScan(false)}
                     studentName={currentStudent.name}
                     target={currentStudent.target}
                     grade={currentStudent.grade}
@@ -763,6 +770,7 @@ export default function StudentDetailClient({
       />
 
       <DevelopmentReportModal
+        examFilter={examFilter}
         student={currentStudent}
         isOpen={showDevelopmentReport}
         onClose={() => setShowDevelopmentReport(false)}

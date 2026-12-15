@@ -170,6 +170,22 @@ try {
   assert.equal((await usage()).remainingStudents, 0);
   const active = await Student.findOne({ teacherEmail: email, archivedAt: null });
   assert.equal(String(active.teacherId), teacher.teacherId);
+  const params = Promise.resolve({ id: String(active._id) });
+  let progressVersion = active.progressVersion ?? 0;
+  for (const reportComment of ["Veli değerlendirmesi", ""]) {
+    const response = await detail.PATCH(
+      new Request("http://localhost/", {
+        method: "PATCH",
+        body: JSON.stringify({ reportComment, progressVersion }),
+      }),
+      { params },
+    );
+    assert.equal(response.status, 200);
+    progressVersion = (await response.json()).progressVersion;
+    const saved = await Student.findById(active._id).lean();
+    assert.equal(saved.reportComment, reportComment);
+  }
+  console.log("Veli değerlendirmesini kaydetme ve temizleme geçti.");
   await Student.updateOne({ _id: active._id }, { $set: { archivedAt: new Date() } });
   assert.equal((await usage()).remainingStudents, 1);
   assert.equal((await restore()).status, 200);

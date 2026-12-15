@@ -31,6 +31,7 @@ import { getOverallProgress } from "@/utils/curriculum";
 
 const summary = [
   ["all", "Aktif öğrenci"],
+  ["behind", "Hedefi eksik"],
   ["missing", "Plansız"],
   ["overdue", "Görüşme bekleyen"],
 ] as const;
@@ -144,11 +145,15 @@ export default function DashboardClient() {
     setAddModalOpen(true);
   }
   const today = todayTR();
-  const flags = new Map(active.map(s => [s, weeklyFlags(s, today)]));
+  const summaries = new Map(active.map(student => {
+    const week = describeWeek(student);
+    const totals = weekTotals(week);
+    return [student, { weeklyCount: week.items.length, ...totals, flags: weeklyFlags(student, today, totals) }];
+  }));
   const archived = students.length - active.length;
   const showArchive = empty || filter === "archive";
   const filteredStudents = students.filter((s) => {
-    if (showArchive ? !s.archivedAt : !flags.get(s)?.[filter]) return false;
+    if (showArchive ? !s.archivedAt : !summaries.get(s)?.flags[filter]) return false;
     if (gradeFilter === "ALL") return true;
     if (gradeFilter === "12_MEZUN") {
       return (s.grade || "12") === "12" || s.grade === "mezun";
@@ -195,11 +200,11 @@ export default function DashboardClient() {
               <FiArchive /> Arşiv ({archived})
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {summary.map(([key,label]) => (
               <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); setGradeFilter("ALL"); }}
                 className="flex flex-col rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-left text-slate-700 hover:border-indigo-300 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-900">
-                <span className="text-2xl font-semibold">{active.filter(s => flags.get(s)?.[key]).length}</span>
+                <span className="text-2xl font-semibold">{active.filter(s => summaries.get(s)?.flags[key]).length}</span>
                 <span className="text-xs mt-1">{label}</span>
               </button>
             ))}
@@ -272,9 +277,7 @@ export default function DashboardClient() {
               student.grade,
               student.field, student.courseKeys,
             );
-            const week = describeWeek(student);
-            const weeklyCount = week.items.length;
-            const { actual, target, percent } = weekTotals(week);
+            const { weeklyCount, actual, target, percent } = summaries.get(student)!;
             const meeting = lastMeeting(student, today);
             const inactiveDays = student.updatedAt
               ? daysSince(student.updatedAt)

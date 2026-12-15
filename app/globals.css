@@ -349,6 +349,16 @@ input:is([type="checkbox"], [type="radio"]):focus-visible {
   :not(.pdf-paper) > .weekly-preview > div > div:first-child { flex-direction: column; gap: .5rem; }
   :not(.pdf-paper) > .weekly-preview > div > div:first-child > div { text-align: left; }
 
+  .development-report:not(.pdf-paper) {
+    overflow-wrap: anywhere;
+  }
+  .development-report:not(.pdf-paper) > div {
+    padding-inline: 1rem;
+  }
+  .development-report:not(.pdf-paper) :is(th, td) {
+    padding-inline: 0.25rem;
+  }
+
   .exam-report:not(.pdf-paper) {
     overflow-wrap: anywhere;
     table, tbody, tfoot { display: block; }

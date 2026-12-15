@@ -12,6 +12,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "mobile/android/**/build/**",
     "next-env.d.ts",
     // PWA auto-generated files
     "public/sw.js",

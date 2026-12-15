@@ -3,7 +3,9 @@
 import { useAndroidBack } from "@/components/ui/useAndroidBack";
 
 import { useConfirm } from "@/components/ConfirmProvider";
-import { useEffect, useRef, useState } from "react";
+import { insights } from "@/utils/exam-insights";
+import { getDenemeExamTypeLabel } from "@/data/denemeCourses";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useSoftTransition } from "@/components/ui/soft-motion";
 import { toast } from "sonner";
@@ -30,6 +32,7 @@ import type { Student } from "@/store/useStudentStore";
 import { changeStudent } from "@/utils/student-saves";
 
 type Props = {
+  examFilter: string;
   student: Student;
   isOpen: boolean;
   onClose: () => void;
@@ -89,10 +92,37 @@ function DevelopmentReportBody({
   mockExams = [],
   schoolGrades = [],
   student,
+  examFilter,
 }: Readonly<Props>) {
   const transition = useSoftTransition();
   const reportRef = useRef<HTMLDivElement>(null);
   const ask = useConfirm();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [savingComment, setSavingComment] = useState(false);
+  const suggestion = useMemo(() => {
+    const latest = student.mockExams.reduce<MockExam | undefined>((last, exam) => {
+      if (examFilter !== "ALL" && exam.type !== examFilter) return last;
+      return !last || exam.date >= last.date ? exam : last;
+    }, undefined);
+    if (!latest) return "";
+    return getDenemeExamTypeLabel(latest.type) + " · " + insights(student, latest.type).comment;
+  }, [student, examFilter]);
+  const text = draft ?? (student.reportComment || suggestion);
+
+  async function saveComment() {
+    if (!(await ask("Veli raporundaki değerlendirme güncellensin mi?", "Kaydet"))) return;
+    setSavingComment(true);
+    try {
+      await changeStudent(student, { reportComment: text.trim() });
+      setDraft(text.trim());
+      toast.success("Kaydedildi.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Kaydedilemedi.");
+    } finally {
+      setSavingComment(false);
+    }
+  }
+
   const [emailInput, setEmailInput] = useState(parentEmail);
   const [isUpdatingLink, setIsUpdatingLink] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
@@ -333,6 +363,32 @@ function DevelopmentReportBody({
 
         {studentId ? (
           <div className="px-4 sm:px-6 py-3.5 bg-slate-50/90 border-b border-slate-100 print:hidden space-y-3">
+            <fieldset disabled={savingComment || isUpdatingLink || isSendingEmail}
+              className="min-w-0 space-y-3 text-sm text-slate-800">
+              <label className="block font-semibold">
+                Veli raporu için öğretmen değerlendirmesi
+                <textarea
+                  className="input-premium font-normal"
+                  rows={5}
+                  maxLength={1500}
+                  value={text}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+              </label>
+              <p>
+                Kaydettiğiniz metin tüm aktif veli raporlarında görünür. Boş
+                kaydederseniz kaldırılır. Taslak verilerden yerel olarak oluşturulur.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <button type="button" className="text-indigo-700 disabled:opacity-50"
+                  disabled={!suggestion} onClick={() => setDraft(suggestion)}>
+                  Taslağı yenile
+                </button>
+                <button type="button" className="btn-primary" onClick={saveComment}>
+                  Veli raporuna kaydet
+                </button>
+              </div>
+            </fieldset>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
               <span>{hasLink ? student.reportExpiresAt
                 ? "Geçerli olduğu son tarih · " + new Date(student.reportExpiresAt).toLocaleString("tr-TR")
@@ -438,7 +494,7 @@ function DevelopmentReportBody({
           </div>
         ) : null}
 
-        <div ref={reportRef} className="bg-white">
+        <div ref={reportRef} className="development-report bg-white">
           <DevelopmentReportView reportComment={student.reportComment}
             courseKeys={student.courseKeys}
             studentName={studentName}

@@ -85,8 +85,7 @@ Yaklaşık 45–60 dakika ayır. Önce **localhost** üzerinde çalış. Henüz 
 - [ ] Bir konu daha ekle. Geometri dersinde “Çemberde Açı” yaz. “Doğruda Açı” seçilmemeli. Müfredat aramasından bir eşleşme seç, ardından özgün adı kullan. Yanlış ve boş filtreleri kaydedilecek satırları silmemeli.
 - [ ] İki eksik konudan yalnız birine ödev ver. Yenile. Denemede ikisi de kalmalı, planda yalnız seçili konu bulunmalı. Aynı ad, tür ve tarihle tekrar kaydetmeyi dene. İkinci kayıt engellenmeli.
 - [ ] Ayrı bir TYT'de Tarih 5/5 ve Türkçe 20/40 gir. Kalan 20 Türkçe sorusunu boş olarak işaretle. Tek denemeli örnek öğrencide en düşük doğru oranı Türkçe olmalı. Araya AYT ekle. TYT filtresindeki ortalama ve grafiğe AYT karışmamalı.
-- [ ] Aynı konuyu iki farklı tarihli TYT'ye ekle. Birinde yanlış, diğerinde boş bırak. “Konu analizi ve program önerisi” bölümünde yanlış ve boş ayrı görünmeli. Öneri hedefini değiştir. Onayı iptal edince plana eklenmemeli. Onaylayınca bir kez eklenmeli.
-- [ ] Ödev kapanışından önce ve sonra aynı tür ve konu için birer sınav varsa doğru oranlarını karşılaştır. Kapanış günündeki denemeler dışarıda tutulur. Sonraki ölçüm henüz yoksa “ölçüm yok” yazmalı.
+- [ ] Deneme Analizi ekranında program önerisi kutusu görünmemeli. TYT filtresini seçip Gelişim Raporu (PDF) penceresini aç. Üst bölümde Taslağı yenile ile TYT değerlendirmesini getir.
 - [ ] Değerlendirme taslağını düzenle. Kaydetmeden veliye görünmemeli. Kaydedince aktif bağlantıda ve PDF'de görünmeli. Özel görüşmeler görünmemeli. Boş kaydedince kaldırılmalı.
 - [ ] Yönetici panelinde aynı tarih ve türde farklı isimli sınavları ayrı seçebilmelisin. Aynı adlı sınavda eşit netler aynı sırayı almalı. Haftalık çözülen ve hedef sayıları öğretmen ekranına uymalı.
 
