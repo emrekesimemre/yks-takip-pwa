@@ -35,7 +35,7 @@ import LogoutButton from "./LogoutButton";
 
 const filters = {
   all: "Tüm aktifler",
-  behind: "Hedefi eksik",
+  behind: "Hedefini tamamlamayan",
   missing: "Plansız",
   overdue: "Görüşme bekleyen",
   archive: "Arşiv",
@@ -178,7 +178,7 @@ export default function MobileDashboard({ loading = false, students, onAction, f
 
       {tab === "summary" && !empty && (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>button]:flex [&>button]:flex-col">
             <button
               className="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 p-4 text-left text-white shadow-sm"
               onClick={() => navigate("list")}
@@ -196,7 +196,7 @@ export default function MobileDashboard({ loading = false, students, onAction, f
                 <FiArrowUpRight />
               </span>
               <strong className="mt-3 block text-3xl">{behind.length}</strong>
-              <span className="text-sm">Hedefi eksik</span>
+              <span className="block text-sm">{filters.behind}</span>
             </button>
           </div>
           <h2 className="mb-3 mt-6 font-bold">Haftalık hedefler</h2>

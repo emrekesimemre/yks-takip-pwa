@@ -31,7 +31,7 @@ import { getOverallProgress } from "@/utils/curriculum";
 
 const summary = [
   ["all", "Aktif öğrenci"],
-  ["behind", "Hedefi eksik"],
+  ["behind", "Hedefini tamamlamayan"],
   ["missing", "Plansız"],
   ["overdue", "Görüşme bekleyen"],
 ] as const;

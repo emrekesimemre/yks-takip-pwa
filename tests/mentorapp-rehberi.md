@@ -42,7 +42,7 @@ Her bölümdeki **Beklenen sonuç** satırını ekranda gördüğünle karşıla
 | Hedef, çözülen ve hafta geçmişi | Verdiğin ödevle öğrencinin yaptığı çalışmayı karşılaştırır, önceki haftaları Excel’de inceleyebilirsin. | 3 |
 | Öğrenci ve veli görüşmeleri | Kiminle, ne zaman, ne konuştuğunu hatırlarsın. Bu notlar veli raporunda görünmez. | 4 |
 | Karne kontrol ekranı | Okunan dersleri, sayıları ve konu eşleşmelerini kaydetmeden düzeltebilirsin. | 6, 14 |
-| Hedefi eksik | Haftalık soru hedefine henüz ulaşmayan öğrencileri süzersin. | 7 |
+| Hedefini tamamlamayan | Haftalık soru hedefine henüz ulaşmayan öğrencileri süzersin. | 7 |
 | Öğretmen değerlendirmesi | Hazır taslağı kendi sözlerinle düzenler, paylaşmak istediğin metni veli raporuna eklersin. | 8 |
 | Süreli veli bağlantısı | Bir raporun ne kadar süre açılacağını belirler, eski bağlantıyı yenileyerek kapatırsın. | 8 |
 | Öğretmen için Excel | Bir öğrencinin çalışmalarını, yazılılarını ve görüşmelerini tek dosyada toplarsın. | 9, 12 |
@@ -207,7 +207,7 @@ Uygulama bilgisayarında zaten açık ve doğru ortam kontrol edildiyse doğruda
 
 1. Bir test öğrencisine haftalık 30 soru hedefi ver. Bu hafta çözülen soru sayısını 24 yap.
 2. Öğrenci detayındaki haftalık hedefi masaüstünde ve 375 px genişlikte karşılaştır. İkisinde de %80, 24 / 30 soru ve 6 soru kaldı bilgisini görmelisin.
-3. Masaüstünde **Bu haftanın özeti → Hedefi eksik** kartını, mobilde **Özet → Hedefi eksik** kartını aç. Bu öğrencinin iki listede de göründüğünü kontrol et.
+3. Masaüstünde **Bu haftanın özeti → Hedefini tamamlamayan** kartını, mobilde **Özet → Hedefini tamamlamayan** kartını aç. Bu öğrencinin iki listede de göründüğünü kontrol et.
 4. Çözülen sayısını 30 yapıp listeleri tekrar aç.
 
 - [ ] **Beklenen sonuç** — İki listede de aynı öğrenciler var. Hedefi olmayanlar, tamamlayanlar ve arşivdekiler görünmüyor.
