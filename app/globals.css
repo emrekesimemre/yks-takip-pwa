@@ -210,13 +210,24 @@ textarea:disabled,
   background: white;
   border: 1px solid #e2e8f0;
   border-radius: 0.75rem;
-  outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.input-premium:focus {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgb(59 130 246 / 0.15);
+/* Grouped fields show focus around the icon and input together. */
+input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"], .field-group > input):focus,
+textarea:focus,
+select:focus,
+.field-group:focus-within {
+  @apply outline-hidden border-blue-400 ring-2 ring-blue-100;
+}
+
+.field-group > input:focus {
+  outline: none;
+}
+
+input:is([type="checkbox"], [type="radio"]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .input-premium.input-with-icon {

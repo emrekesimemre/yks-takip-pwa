@@ -939,7 +939,7 @@ function ExamTopicAnalysis({ examType,courseKeys,
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Konu veya ders ara..."
-            className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-800 placeholder:text-slate-400"
+            className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400"
           />
         </div>
       )}

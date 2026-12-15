@@ -212,7 +212,7 @@ export default function AdminStaffPanel() {
                           aria-label="Ad soyad"
                           placeholder="Örn: Ayşe Yılmaz"
                           onChange={(event) => setDraftName(event.target.value)}
-                          className="w-full sm:max-w-sm min-h-13 px-4 py-3 rounded-xl border border-slate-200 text-base bg-white focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400"
+                          className="w-full sm:max-w-sm min-h-13 px-4 py-3 rounded-xl border border-slate-200 text-base bg-white"
                         />
                         <div className="flex gap-2">
                           <button

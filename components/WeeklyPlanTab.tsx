@@ -285,7 +285,7 @@ export default function WeeklyPlanTab({
           aria-describedby="weekly-note-help"
           rows={3}
           maxLength={500}
-          className="mt-2 block w-full resize-y rounded-xl border border-slate-200 p-3 text-sm text-slate-800 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+          className="mt-2 block w-full resize-y rounded-xl border border-slate-200 p-3 text-sm text-slate-800"
           placeholder="Bu hafta paragraf sorularında süre tutmayı unutma."
           value={note}
           onChange={(event) => setDraft(event.target.value)}

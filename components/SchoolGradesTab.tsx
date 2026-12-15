@@ -289,7 +289,7 @@ export default function SchoolGradesTab({
                               e.target.value,
                             );
                           }}
-                          className="w-20 max-md:w-full max-md:min-h-11 text-center border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 transition-all placeholder-slate-300"
+                          className="w-20 max-md:w-full max-md:min-h-11 text-center border border-slate-200 rounded-lg px-2 py-1.5 text-sm transition-all placeholder-slate-300"
                         />
                       </td>
                     );
@@ -332,7 +332,7 @@ export default function SchoolGradesTab({
           onChange={(e) => setCustomSubject(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleAddCustomSubject()}
           placeholder="Ekstra ders adı (ör. İkinci Dil)"
-          className="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 max-w-xs"
+          className="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-2 text-sm max-w-xs"
         />
         <button
           onClick={handleAddCustomSubject}

@@ -556,7 +556,7 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
                                     Number.parseInt(e.target.value, 10) || 0,
                                   )
                                 }
-                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 bg-white"
+                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm text-center bg-white"
                               />
                             </div>
                           ),
@@ -606,7 +606,7 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
                   <select
                     value={selectedTopicCourse}
                     onChange={(e) => setSelectedTopicCourse(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white font-medium text-slate-700"
                   >
                     {topicCourseOptions.map((c) => (
                       <option key={c} value={c}>
@@ -633,7 +633,7 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
                       }
                     }}
                     placeholder="Örn: Fonksiyonlar, Paragrafta Anlam, Basınç..."
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
                   />
                   <datalist id="topic-datalist-suggestions">
                     {suggestedTopics.map((item) => (

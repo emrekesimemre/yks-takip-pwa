@@ -246,13 +246,13 @@ export default function MobileDashboard({ students, onAction, formatGrade }: Pro
               </h2>
             </>
           )}
-          <label className={card + " flex min-h-12 items-center gap-2 px-3"}>
+          <label className={card + " field-group flex min-h-12 items-center gap-2 px-3 transition-colors"}>
             <FiSearch className="text-slate-500" />
             <input
               type="search"
               aria-label="Öğrenci ara"
               placeholder="Öğrenci ara"
-              className="min-w-0 flex-1 py-3"
+              className="min-w-0 flex-1 bg-transparent py-3"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
