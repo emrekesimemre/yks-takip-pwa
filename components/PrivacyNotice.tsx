@@ -17,7 +17,7 @@ export default function PrivacyNotice() {
           dialog.current?.showModal();
           setOpen(true);
         }}
-        className="min-h-11 text-sm font-medium text-blue-700 underline underline-offset-4"
+        className="min-h-11 rounded-lg px-2 text-sm font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500"
       >
         Gizlilik ve KVKK Aydınlatma Notu
       </button>
