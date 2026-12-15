@@ -12,7 +12,7 @@ import { useSearchParams } from "next/navigation";
 import MobileNav, { tabs, type Tab } from "./MobileNav";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   FiArchive,
   FiArrowUpRight,
@@ -33,10 +33,9 @@ import { calculateExamTotalNet } from "@/utils/deneme";
 import { BrandIconMark } from "@/lib/brand-icon";
 import LogoutButton from "./LogoutButton";
 
-const recentExamLimit = 4;
 const filters = {
   all: "Tüm aktifler",
-  behind: "Hedefi eksik",
+  behind: "Hedefini tamamlamayan",
   missing: "Plansız",
   overdue: "Görüşme bekleyen",
   archive: "Arşiv",
@@ -54,6 +53,34 @@ const card = "rounded-2xl border border-slate-200/80 bg-white shadow-sm";
 const field = "min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm";
 const detail = (s: Student) => "/dashboard/student/" + s._id;
 const lower = (s: string) => s.toLocaleLowerCase("tr-TR");
+
+function SummaryList<T>({ items, limit, unit, emptyText, children }: {
+  items: T[];
+  limit: number;
+  unit: "öğrenci" | "deneme";
+  emptyText: string;
+  children: (item: T) => ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const remaining = items.length - limit;
+  return (
+    <div className={card + " divide-y divide-slate-100 px-4"}>
+      {(expanded ? items : items.slice(0, limit)).map(children)}
+      {!items.length && <p className="py-4 text-sm text-slate-600">{emptyText}</p>}
+      {remaining > 0 && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+          className="flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-blue-700"
+        >
+          {expanded ? "Daha az göster" : `${remaining} ${unit} daha göster`}
+          <FiChevronDown aria-hidden="true" className={expanded ? "rotate-180" : ""} />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function MobileDashboard({ loading = false, students, onAction, formatGrade }: Props) {
   const { data, status } = useSession();
@@ -81,8 +108,6 @@ export default function MobileDashboard({ loading = false, students, onAction, f
     [active, today],
   );
   const behind = rows.filter((r) => r.flags.behind);
-  const visibleBehind = behind.slice(0, 3);
-  const [showAllExams, setShowAllExams] = useState(false);
   const exams = useMemo(
     () =>
       active
@@ -94,9 +119,6 @@ export default function MobileDashboard({ loading = false, students, onAction, f
         ),
     [active],
   );
-  const remainingExams = exams.length - recentExamLimit;
-  const recent = showAllExams ? exams : exams.slice(0, recentExamLimit);
-  const hasUploadTimes = recent.some((e) => e.exam.addedAt);
   const matches = (s: Student) =>
     lower(s.name).includes(lower(query.trim())) && (!grade || (s.grade || "12") === grade);
   const archived = students.filter((s) => s.archivedAt && matches(s));
@@ -156,7 +178,7 @@ export default function MobileDashboard({ loading = false, students, onAction, f
 
       {tab === "summary" && !empty && (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>button]:flex [&>button]:flex-col">
             <button
               className="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 p-4 text-left text-white shadow-sm"
               onClick={() => navigate("list")}
@@ -174,27 +196,12 @@ export default function MobileDashboard({ loading = false, students, onAction, f
                 <FiArrowUpRight />
               </span>
               <strong className="mt-3 block text-3xl">{behind.length}</strong>
-              <span className="text-sm">Hedefi eksik</span>
+              <span className="block text-sm">{filters.behind}</span>
             </button>
           </div>
-          <div className="mt-5 flex items-center justify-between gap-2">
-            <h2 className="flex flex-wrap items-center gap-x-2 font-bold">
-              Haftalık hedefler
-              {visibleBehind.length < behind.length && (
-                <span className="whitespace-nowrap text-xs font-medium text-slate-500">
-                  {visibleBehind.length} / {behind.length}
-                </span>
-              )}
-            </h2>
-            <button
-              className="min-h-11 shrink-0 text-sm font-semibold text-blue-700"
-              onClick={() => navigate("list", "behind")}
-            >
-              Tüm eksikler
-            </button>
-          </div>
-          <div className={card + " divide-y divide-slate-100 px-4"}>
-            {visibleBehind.map(({ student, week }) => (
+          <h2 className="mb-3 mt-6 font-bold">Haftalık hedefler</h2>
+          <SummaryList items={behind} limit={3} unit="öğrenci" emptyText="Eksik soru hedefi yok.">
+            {({ student, week }) => (
               <Link className="block py-3" key={student._id} href={detail(student)}>
                 <div className="mb-2 flex items-center gap-2 text-sm">
                   <span className="flex-1 truncate font-semibold">{student.name}</span>
@@ -210,9 +217,8 @@ export default function MobileDashboard({ loading = false, students, onAction, f
                   />
                 </div>
               </Link>
-            ))}
-            {!behind.length && <p className="py-4 text-sm text-slate-600">Eksik soru hedefi yok.</p>}
-          </div>
+            )}
+          </SummaryList>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {(["missing", "overdue"] as const).map((key) => (
               <button
@@ -224,16 +230,9 @@ export default function MobileDashboard({ loading = false, students, onAction, f
               </button>
             ))}
           </div>
-          <h2 className="mb-3 mt-6 flex items-center justify-between gap-2 font-bold">
-            {hasUploadTimes ? "Son eklenen denemeler" : "Son denemeler"}
-            {remainingExams > 0 && (
-              <span className="shrink-0 text-xs font-medium text-slate-500">
-                {recent.length} / {exams.length}
-              </span>
-            )}
-          </h2>
-          <div className={card + " divide-y divide-slate-100 px-4"}>
-            {recent.map(({ student, exam }) => (
+          <h2 className="mb-3 mt-6 font-bold">Son denemeler</h2>
+          <SummaryList items={exams} limit={4} unit="deneme" emptyText="Henüz deneme eklenmedi.">
+            {({ student, exam }) => (
               <Link
                 key={student._id + ":" + exam.id}
                 href={detail(student) + "?open=exams"}
@@ -250,20 +249,8 @@ export default function MobileDashboard({ loading = false, students, onAction, f
                 </span>
                 <FiChevronRight className="text-slate-400" />
               </Link>
-            ))}
-            {!recent.length && <p className="py-4 text-sm text-slate-600">Henüz deneme eklenmedi.</p>}
-            {remainingExams > 0 && (
-              <button
-                type="button"
-                aria-expanded={showAllExams}
-                onClick={() => setShowAllExams((open) => !open)}
-                className="flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-blue-700"
-              >
-                {showAllExams ? "Daha az göster" : `${remainingExams} deneme daha göster`}
-                <FiChevronDown aria-hidden="true" className={showAllExams ? "rotate-180" : ""} />
-              </button>
             )}
-          </div>
+          </SummaryList>
         </>
       )}
 
