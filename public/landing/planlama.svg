@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 480" fill="none">
+  <defs>
+    <linearGradient id="cover" x2="1" y2="1">
+      <stop stop-color="#488cff"/><stop offset="1" stop-color="#1c4ed8"/>
+    </linearGradient>
+    <linearGradient id="sheet" x2=".9" y2=".8">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#f8fbff"/>
+    </linearGradient>
+    <linearGradient id="ring" x2="1" y2="0">
+      <stop stop-color="#516596"/><stop offset=".5" stop-color="#a4b8da"/><stop offset="1" stop-color="#445986"/>
+    </linearGradient>
+    <linearGradient id="mint" x2=".8" y2="1">
+      <stop stop-color="#53dfbb"/><stop offset="1" stop-color="#0ca98d"/>
+    </linearGradient>
+    <filter id="lift" x="-50%" y="-50%" width="200%" height="220%">
+      <feDropShadow dx="0" dy="14" stdDeviation="13" flood-color="#143c95" flood-opacity=".18"/>
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#143c95" flood-opacity=".08"/>
+    </filter>
+    <filter id="small" x="-70%" y="-70%" width="240%" height="250%">
+      <feDropShadow dx="1" dy="6" stdDeviation="5" flood-color="#153875" flood-opacity=".18"/>
+    </filter>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.6" fill="#a6c3fa"/>
+    </pattern>
+    <g id="wire">
+      <circle r="7" fill="#293f78"/>
+      <rect x="-4.5" y="-29" width="9" height="32" rx="4.5" fill="url(#ring)"/>
+      <path d="M-1-24V-3" stroke="white" stroke-width="1.3" opacity=".55"/>
+    </g>
+    <path id="tick" d="m0 8 8 8L25 0" stroke-linecap="round" stroke-linejoin="round" stroke-width="6"/>
+    <path id="star" d="M0-15Q2-2 15 0 2 2 0 15-2 2-15 0-2-2 0-15Z"/>
+  </defs>
+
+  <circle cx="284" cy="239" r="208" fill="#e5eeff"/>
+  <circle cx="284" cy="239" r="184" stroke="#fff" stroke-width="1.6"/>
+  <path d="M35 158h112v102H35zM393 321h110v98H393z" fill="url(#dots)"/>
+  <path d="M65 116C21 46 152 44 104 105 78 137 32 52 228 32" stroke="#82aafa" stroke-width="2.5" stroke-dasharray="5 8" stroke-linecap="round"/>
+  <use href="#star" x="462" y="131" fill="#f8b638"/>
+  <use href="#star" x="491" y="119" fill="#ffc960" transform="translate(147 36) scale(.7)"/>
+  <use href="#star" x="80" y="284" fill="#3e7cf4"/>
+  <use href="#star" x="328" y="437" fill="#ffba36"/>
+  <circle cx="428" cy="66" r="6" fill="#52ccae"/>
+  <circle cx="82" cy="398" r="6" fill="#ffbf49"/>
+
+  <!-- Spiral planner -->
+  <g transform="rotate(-10 268 236)" filter="url(#lift)">
+    <rect x="139" y="64" width="280" height="346" rx="23" fill="#153ba4"/>
+    <rect x="139" y="57" width="280" height="346" rx="23" fill="url(#cover)"/>
+    <rect x="158" y="72" width="246" height="318" rx="14" fill="#b2caf7"/>
+    <rect x="156" y="68" width="246" height="318" rx="14" fill="#dae7ff"/>
+    <rect x="391" y="124" width="39" height="47" rx="7" fill="#ffbe3c"/>
+    <rect x="391" y="180" width="39" height="47" rx="7" fill="#4bd6ab"/>
+    <rect x="391" y="236" width="39" height="47" rx="7" fill="#83acff"/>
+    <rect x="152" y="64" width="246" height="316" rx="14" fill="url(#sheet)" stroke="#c8daf9"/>
+    <g transform="translate(181 84)">
+      <use href="#wire"/><use href="#wire" x="31"/><use href="#wire" x="62"/>
+      <use href="#wire" x="93"/><use href="#wire" x="124"/><use href="#wire" x="155"/><use href="#wire" x="186"/>
+    </g>
+    <rect x="181" y="114" width="108" height="13" rx="6.5" fill="#233f7d"/>
+    <rect x="181" y="137" width="168" height="7" rx="3.5" fill="#d3e0f5"/>
+    <rect x="181" y="166" width="30" height="30" rx="7" fill="#2668eb"/>
+    <use href="#tick" transform="translate(187 175) scale(.75)" stroke="white"/>
+    <rect x="181" y="216" width="30" height="30" rx="7" fill="#2668eb"/>
+    <use href="#tick" transform="translate(187 225) scale(.75)" stroke="white"/>
+    <rect x="181" y="266" width="30" height="30" rx="7" fill="#f4f8ff" stroke="#97b6ee" stroke-width="3"/>
+    <path d="M231 175H350M231 225H322M231 275H355" stroke="#769be6" stroke-width="9" stroke-linecap="round"/>
+    <path d="M230 191H303M230 241H363M230 291H314" stroke="#d3e0f5" stroke-width="6" stroke-linecap="round"/>
+    <path d="M181 319H369M181 340H369" stroke="#dde7f7" stroke-width="2"/>
+  </g>
+
+  <!-- Progress chart -->
+  <g transform="rotate(8 166 367)" filter="url(#lift)">
+    <rect x="72" y="300" width="196" height="131" rx="18" fill="white" stroke="#d9e7ff" stroke-width="2"/>
+    <path d="M94 335H244M94 371H244" stroke="#e3edff" stroke-width="2" stroke-dasharray="4 5"/>
+    <rect x="100" y="384" width="21" height="26" rx="5" fill="#b0ccff"/>
+    <rect x="139" y="360" width="21" height="50" rx="5" fill="#87afff"/>
+    <rect x="178" y="367" width="21" height="43" rx="5" fill="#618ff8"/>
+    <rect x="217" y="343" width="21" height="67" rx="5" fill="#2667ec"/>
+    <path d="m99 368 46-33 41 11 44-31m-21 1 21-1-4 20" stroke="#15b597" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Pencil -->
+  <g transform="translate(482 200) rotate(25)" filter="url(#small)">
+    <rect width="30" height="178" rx="10" fill="#f59932"/>
+    <path d="M0 36H22V170H0Z" fill="#ffc343"/>
+    <path d="M5 36H11V170H5Z" fill="#ffe298"/>
+    <path d="M0 11Q0 0 10 0H20Q30 0 30 11V24H0Z" fill="#ff887e"/>
+    <path d="M0 170L15 209 30 170 22 164 15 171 8 164Z" fill="#ffd6a6"/>
+    <path d="M10 196L15 209 20 196Z" fill="#233f7d"/>
+    <rect x="-1" y="22" width="32" height="16" rx="3" fill="#a1b3d3"/>
+    <path d="M0 27H30" stroke="#dce8ff" stroke-width="4"/>
+  </g>
+  <g transform="translate(133 158)" filter="url(#small)">
+    <circle r="41" fill="url(#mint)" stroke="white" stroke-width="5"/>
+    <use href="#tick" transform="translate(-16 -10) scale(1.34)" stroke="white"/>
+  </g>
+  <g transform="translate(365 90) rotate(7)" filter="url(#small)">
+    <path d="M-24-43H37V11L6 33-24 11Z" fill="#ffbe3c"/>
+    <path d="M-24-43H37Q43-43 43-35H-24Z" fill="#f19e22"/>
+    <path d="M-9-29H22" stroke="#fff0bd" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

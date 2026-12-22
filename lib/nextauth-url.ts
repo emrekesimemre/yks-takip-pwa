@@ -1,4 +1,4 @@
-const PRODUCTION_FALLBACK = "https://yks-takip-pied.vercel.app";
+const PRODUCTION_FALLBACK = "https://mentorapp-tr.vercel.app";
 const DEVELOPMENT_URL = "http://localhost:3000";
 
 function stripTrailingSlash(url: string) {
@@ -11,18 +11,22 @@ function fromEnvUrl(): string | null {
     process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (explicit) return stripTrailingSlash(explicit);
 
-  const vercel = process.env.VERCEL_URL?.trim();
-  if (vercel) {
-    const host = vercel.replace(/^https?:\/\//, "");
-    return `https://${host}`;
+  // VERCEL_URL deploy'a özel hash URL döndürdüğü için yalnızca preview'da kullan.
+  if (process.env.VERCEL_ENV === "preview") {
+    const vercel = process.env.VERCEL_URL?.trim();
+    if (vercel) {
+      const host = stripTrailingSlash(vercel.replace(/^https?:\/\//, ""));
+      return `https://${host}`;
+    }
   }
 
   return null;
 }
 
 export function getPublicSiteUrl(): string {
-  return fromEnvUrl() ?? (
-    process.env.NODE_ENV === "production" ? PRODUCTION_FALLBACK : DEVELOPMENT_URL
+  return (
+    fromEnvUrl() ??
+    (process.env.NODE_ENV === "production" ? PRODUCTION_FALLBACK : DEVELOPMENT_URL)
   );
 }
 

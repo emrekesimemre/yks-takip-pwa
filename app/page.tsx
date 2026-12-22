@@ -6,13 +6,15 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { getMongodbUri } from "@/lib/env";
 import { safeResolveStaffAccess } from "@/lib/staff";
-import LoginButton from "@/components/LoginButton";
+import LandingPage from "@/components/LandingPage";
 import HomeAuthActions from "@/components/HomeAuthActions";
 import AppFooter from "@/components/AppFooter";
 import { FiBarChart2, FiCalendar, FiTarget } from "react-icons/fi";
 import { BrandIconMark } from "@/lib/brand-icon";
 
-export default async function Home() {
+export default async function Home({ searchParams }: {
+  searchParams: Promise<{ error?: string | string[] }>;
+}) {
   if (process.env.NODE_ENV === "development") {
     try {
       getMongodbUri();
@@ -39,6 +41,17 @@ export default async function Home() {
 
   if (session && isTeacher && !isAdmin) {
     redirect("/dashboard");
+  }
+
+  if (!session) {
+    const { error } = await searchParams;
+    return (
+      <LandingPage loginError={Boolean(error)}>
+        {devLoginEnabled() && (
+          <DevLogin teachers={devTeachers.map(({ id, name }) => ({ id, name }))} />
+        )}
+      </LandingPage>
+    );
   }
 
   const features = [
@@ -104,23 +117,11 @@ export default async function Home() {
               ))}
             </div>
 
-            {session ? (
-              <HomeAuthActions
-                userName={session.user?.name}
-                isAdmin={isAdmin}
-                isTeacher={isTeacher}
-              />
-            ) : (
-              <>
-                <LoginButton />
-                {devLoginEnabled() && (
-                  <DevLogin teachers={devTeachers.map(({ id, name }) => ({ id, name }))} />
-                )}
-                <p className="text-xs text-slate-500 text-center text-balance">
-                  İlk Google girişinizde ücretsiz öğretmen hesabınız oluşturulur.
-                </p>
-              </>
-            )}
+            <HomeAuthActions
+              userName={session.user?.name}
+              isAdmin={isAdmin}
+              isTeacher={isTeacher}
+            />
             <PrivacyNotice />
           </div>
         </div>
