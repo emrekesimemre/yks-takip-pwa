@@ -16,7 +16,7 @@ import { NextResponse } from "next/server";
 const ADMIN_STUDENT_LIMIT = 2000;
 
 const OVERVIEW_PROJECTION = {
-  grade: 1, courseKeys: 1,
+  grade: 1, courseKeys: 1, track: 1, foreignLanguage: 1,
   field: 1,
   name: 1,
   target: 1,
@@ -65,18 +65,19 @@ export async function GET() {
 
     const overview = students.map((student) => {
       const week = describeWeek(student);
-      const topics = normalizeTopics(student.topics);
-      const mockExams = (student.mockExams ?? []) as MockExam[];
+      const topics = normalizeTopics(student.topics, student);
+      const mockExams = ((student.mockExams ?? []) as MockExam[])
+        .filter(exam => Boolean(exam.lgs) === (student.track === "LGS"));
 
       return {
         _id: String(student._id),
         name: student.name,
         target: student.target ?? "",
         teacherEmail: publicTeacherEmail(student.teacherEmail),
-        progress: getOverallProgress(topics, student.grade, student.field, student.courseKeys),
+        progress: getOverallProgress(topics, student.grade, student.field, student.courseKeys, student),
         weeklyTopicCount: week.items.length,
         totalSolvedQuestions: getTotalSolvedFromCurriculum(
-          student.solvedQuestionsByCourse, student.solvedQuestionsByTopic, student.grade, student.field, student.courseKeys,
+          student.solvedQuestionsByCourse, student.solvedQuestionsByTopic, student.grade, student.field, student.courseKeys, student,
         ),
         weeklySolvedQuestions: weekTotals(week).target, weeklyActual: weekTotals(week).actual,
         mockExamCount: mockExams.length,

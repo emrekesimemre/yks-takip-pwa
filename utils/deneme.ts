@@ -1,16 +1,16 @@
-import { resolveTotals } from "@/utils/exam-checks";
+import { examTemplates, type Track } from "@/data/examTemplates";
+import { calculateNet, calculateLgsResult } from "@/utils/examScoring";
+import { examSeriesKey, lgsExamLabel, resolveTotals } from "@/utils/exam-checks";
 import {
   denemeCoursesByType,
   getDenemeCourseDefByName,
 } from "@/data/denemeCourses";
 import type { MockExam, MockExamCourseResult } from "@/store/useStudentStore";
 
-export function calculateNet(correct: number, wrong: number): number {
-  return Math.round((correct - wrong / 4) * 100) / 100;
-}
+export { calculateNet };
 
-export function calculateCourseNet(result: MockExamCourseResult): number {
-  return calculateNet(result.correct, result.wrong);
+export function calculateCourseNet(result: MockExamCourseResult, track: Track = "YKS"): number {
+  return calculateNet(result.correct, result.wrong, track);
 }
 
 export function getEffectiveExamCourses(exam: MockExam): MockExamCourseResult[] {
@@ -51,6 +51,7 @@ export function getEffectiveExamCourses(exam: MockExam): MockExamCourseResult[] 
 }
 
 export function calculateExamTotalNet(exam: MockExam): number {
+  if (exam.lgs) return calculateLgsResult(getEffectiveExamCourses(exam), exam.lgs).totalNet;
   return getEffectiveExamCourses(exam).reduce(
     (sum, c) => sum + calculateCourseNet(c),
     0,
@@ -64,9 +65,9 @@ export function examNetChanges(exams: MockExam[]) {
   for (const exam of [...exams].sort((a, b) => a.date.localeCompare(b.date))) {
     const { total, net } = calculateExamTotals(exam);
     if (!total) continue;
-    const prior = previous.get(exam.type);
+    const prior = previous.get(examSeriesKey(exam));
     if (prior !== undefined) changes.set(exam.id, net - prior);
-    previous.set(exam.type, net);
+    previous.set(examSeriesKey(exam), net);
   }
   return changes;
 }
@@ -83,8 +84,12 @@ export function calculateExamTotals(exam: MockExam) {
   const correct = courses.reduce((s, c) => s + c.correct, 0);
   const wrong = courses.reduce((s, c) => s + c.wrong, 0);
   const empty = courses.reduce((s, c) => s + c.empty, 0);
-  const net = calculateNet(correct, wrong);
   const total = correct + wrong + empty;
+  if (exam.lgs) {
+    const result = calculateLgsResult(courses, exam.lgs);
+    return { correct, wrong, empty, total, net: result.totalNet, maxTotal: result.totalQuestions };
+  }
+  const net = calculateNet(correct, wrong);
   const courseDefs = denemeCoursesByType[exam.type] ?? [];
   const maxTotal =
     courses.length > 0
@@ -176,7 +181,7 @@ export function analyzeByCourse(exams: MockExam[]): CourseAnalysis[] {
 
   exams.forEach((exam) => {
     getEffectiveExamCourses(exam).forEach((c) => {
-      const keyDef = (denemeCoursesByType[exam.type] ?? []).find(
+      const keyDef = (exam.lgs ? examTemplates.LGS.subjects : denemeCoursesByType[exam.type] ?? []).find(
         (d) => d.key === c.courseKey,
       );
       const def = keyDef ?? (c.courseName
@@ -200,11 +205,11 @@ export function analyzeByCourse(exams: MockExam[]): CourseAnalysis[] {
         successRates: [],
       };
 
-      existing.nets.push(calculateCourseNet(c));
+      existing.nets.push(calculateCourseNet(c, exam.lgs ? "LGS" : "YKS"));
       existing.corrects.push(c.correct);
       existing.wrongs.push(c.wrong);
       existing.empties.push(c.empty);
-      const questionCount = c.correct + c.wrong + c.empty || def?.maxQuestions || 20;
+      const questionCount = exam.lgs ? maxQuestions : c.correct + c.wrong + c.empty || def?.maxQuestions || 20;
       existing.successRates.push(getSuccessRate(c.correct, questionCount));
       existing.segments.push(
         getProgressSegments(c.correct, c.wrong, c.empty, questionCount),
@@ -341,7 +346,7 @@ export function findMatchingExam(
 ): MockExam | undefined {
   const [date, type, ...names] = groupKey.split("|");
   const matches = exams.filter(
-    (exam) => exam.date === date && exam.type === type && (!names.length || normalizeExamName(exam.name) === names.join("|")),
+    (exam) => exam.date === date && examSeriesKey(exam) === type && (!names.length || normalizeExamName(exam.name) === names.join("|")),
   );
 
   if (matches.length === 0) return undefined;
@@ -362,7 +367,7 @@ export function discoverExamGroups(students: StudentExamSource[]): ExamGroup[] {
 
   students.forEach((student) => {
     student.mockExams.forEach((exam) => {
-      const key = buildExamSessionKey(exam.date, exam.type, exam.name);
+      const key = buildExamSessionKey(exam.date, examSeriesKey(exam), exam.name);
       const existing = groups.get(key);
 
       if (existing) {
@@ -375,7 +380,7 @@ export function discoverExamGroups(students: StudentExamSource[]): ExamGroup[] {
       groups.set(key, {
         key,
         date: exam.date,
-        type: exam.type,
+        type: exam.lgs ? "LGS · " + lgsExamLabel(exam.lgs) : exam.type,
         names: [],
         studentCount: 1,
         studentIds: new Set([student._id]),
@@ -444,7 +449,7 @@ export function rankAllExamGroups(students: StudentExamSource[]) {
   const groups = new Map<string, Map<string, Result>>();
   for (const student of students) {
     for (const exam of student.mockExams) {
-      const key = buildExamSessionKey(exam.date, exam.type, exam.name);
+      const key = buildExamSessionKey(exam.date, examSeriesKey(exam), exam.name);
       const entries = groups.get(key) ?? new Map<string, Result>();
       groups.set(key, entries);
       const net = calculateExamTotalNet(exam);

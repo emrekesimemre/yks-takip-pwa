@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  examTemplates, foreignLanguages, gradeLevels, isLgsCourseKey, isLgsMode, resolveStudentProfile,
+  schoolTypes, tracks, validStudentProfile,
+} from "@/data/examTemplates";
 
 const topicProgressSchema = z.object({
   id: z.string().min(1).max(80),
@@ -48,10 +52,25 @@ const schoolExamEntrySchema = z.object({
   subject: z.string().min(1).max(80),
   term: z.union([z.literal(1), z.literal(2)]),
   examIndex: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  score: z.number().min(0).max(100),
-});
+  score: z.number().min(0).max(100).optional(),
+  date: z.preprocess(value => value === "" ? undefined : value, z.string().date().optional()),
+}).refine(entry => entry.score !== undefined || !!entry.date, "Yazılı notu veya tarihi gerekli.");
+
+const lgsOptionsSchema = z.union([
+  z.object({
+    mode: z.literal("brans"),
+    branchKey: z.string().refine(isLgsCourseKey),
+    isReligiousExempt: z.boolean().optional(),
+  }).strict(),
+  z.object({
+    mode: z.string().refine((v): v is Exclude<import("@/data/examTemplates").LgsMode, "brans"> =>
+      isLgsMode(v) && v !== "brans"),
+    isReligiousExempt: z.boolean().optional(),
+  }).strict(),
+]);
 
 const mockExamSchema = z.object({
+  lgs: lgsOptionsSchema.optional(),
   id: z.string().min(1).max(80),
   name: z.string().trim().min(1).max(120),
   type: z.string().min(1).max(40),
@@ -61,15 +80,29 @@ const mockExamSchema = z.object({
   wrongTopics: z.array(mockExamWrongTopicSchema).max(500).optional(),
 });
 
+const profileFields = {
+  grade: z.enum(gradeLevels).optional(),
+  track: z.enum(tracks).optional(),
+  schoolType: z.enum(schoolTypes).optional(),
+  foreignLanguage: z.enum(foreignLanguages).optional(),
+  isReligiousExempt: z.boolean().optional(),
+  customSubjects: z.array(z.string().trim().min(1).max(60)).max(100).optional(),
+  disabledPlanSubjectKeys: z.array(z.string().trim().min(1).max(80)).max(120).optional(),
+};
+
 export const createStudentSchema = z.object({
+  ...profileFields,
   name: z.string().trim().min(1, "Öğrenci adı gerekli.").max(80),
-  grade: z.enum(["9", "10", "11", "12", "mezun"]).optional().default("12"),
   field: z.enum(["sayisal", "esit-agirlik", "sozel", "dil", "genel", ""]).optional().default(""),
   target: z.string().trim().max(80).optional().default(""),
   parentEmail: z.unknown().optional(),
   parentPhone: z.string().trim().max(25).optional().default(""),
   notes: z.string().trim().max(1000).optional().default(""),
-});
+}).refine(validStudentProfile, "Sınıf, sınav ve okul türü uyuşmuyor.")
+  .transform(input => {
+    const profile = resolveStudentProfile(input);
+    return { ...input, ...profile, grade: input.grade ?? examTemplates[profile.track].defaultGrade };
+  });
 
 const deleteConfirmation = z.object({
   permanent: z.literal(true),
@@ -98,7 +131,6 @@ export const patchStudentSchema = z.object({
   newYear: z.never().optional(),
   progressVersion: z.number().int().nonnegative().optional(),
   archiveWeek: z.boolean().optional(),
-  customSubjects: z.array(z.string().trim().min(1).max(60)).max(100).optional(),
   weeklyActualByTopic: solvedMapSchema.optional(),
   weeklyNote: z.string().trim().max(500).optional(),
   topics: z.array(topicProgressSchema).max(2000).optional(),
@@ -110,7 +142,7 @@ export const patchStudentSchema = z.object({
   mockExams: z.array(mockExamSchema).max(200).optional(),
   schoolGrades: z.array(schoolExamEntrySchema).max(300).optional(),
   name: z.string().trim().min(1, "Öğrenci adı boş olamaz.").max(80).optional(),
-  grade: z.enum(["9", "10", "11", "12", "mezun"]).optional(),
+  ...profileFields,
   field: z.enum(["sayisal", "esit-agirlik", "sozel", "dil", "genel", ""]).optional(),
   target: z.string().trim().max(80).optional(),
   parentEmail: z.unknown().optional(),
@@ -142,7 +174,9 @@ export function studentPatchToUpdate(body: StudentPatchInput) {
   for (const key of ["reportComment", "deadline", "courseKeys", "meetings", "weeklyNote"] as const) {
     if (body[key] !== undefined) updateFields[key] = body[key];
   }
-  if (body.customSubjects !== undefined) updateFields.customSubjects = body.customSubjects;
+  for (const key of Object.keys(profileFields) as (keyof typeof profileFields)[]) {
+    if (body[key] !== undefined) updateFields[key] = body[key];
+  }
   if (body.weeklyActualByTopic !== undefined) updateFields.weeklyActualByTopic = sanitizeMapKeys(body.weeklyActualByTopic);
   if (body.topics !== undefined) updateFields.topics = body.topics;
   if (body.weeklySelectedTopics !== undefined) {
@@ -171,7 +205,6 @@ export function studentPatchToUpdate(body: StudentPatchInput) {
   if (body.mockExams !== undefined) updateFields.mockExams = body.mockExams;
   if (body.schoolGrades !== undefined) updateFields.schoolGrades = body.schoolGrades;
   if (body.name !== undefined) updateFields.name = body.name;
-  if (body.grade !== undefined) updateFields.grade = body.grade;
   if (body.field !== undefined) updateFields.field = body.field;
   if (body.target !== undefined) updateFields.target = body.target;
   if (body.parentPhone !== undefined) updateFields.parentPhone = body.parentPhone;

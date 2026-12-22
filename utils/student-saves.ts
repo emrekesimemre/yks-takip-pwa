@@ -6,7 +6,7 @@ export type ProgressUpdate = Partial<Pick<Student,
   "topics" | "weeklySelectedTopics" | "solvedQuestionsByCourse" |
   "solvedQuestionsByTopic" | "weeklySolvedQuestionsByCourse" |
   "weeklySolvedQuestionsByTopic" | "mockExams" | "schoolGrades" |
-  "weeklyActualByTopic" | "weeklyNote" | "customSubjects"
+  "weeklyActualByTopic" | "weeklyNote" | "customSubjects" | "disabledPlanSubjectKeys"
 >>;
 
 type Queue = {
@@ -58,7 +58,7 @@ export function saveProgress(id: string, updates: ProgressUpdate, archiveWeek = 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Kayıt başarısız.");
       const saved = Object.fromEntries(keys.map(key => [key, data[key]]));
-      if (updates.topics) saved.topics = normalizeTopics(data.topics);
+      if (updates.topics) saved.topics = normalizeTopics(data.topics, data);
       if (archiveWeek) saved.weeklyHistory = data.weeklyHistory;
       queue.confirmed = {
         ...queue.confirmed, ...saved, progressVersion: data.progressVersion, updatedAt: data.updatedAt,
@@ -98,7 +98,7 @@ export async function changeStudent(student: Student, change: Record<string, unk
   });
   const saved = await response.json();
   if (!response.ok) throw new Error(saved.error || "Değişiklik kaydedilemedi.");
-  const updated: Student = { ...saved, topics: normalizeTopics(saved.topics) };
+  const updated: Student = { ...saved, topics: normalizeTopics(saved.topics, saved) };
   useStudentStore.getState().updateStudent(updated);
   return updated;
 }

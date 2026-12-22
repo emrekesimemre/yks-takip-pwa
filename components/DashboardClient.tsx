@@ -27,6 +27,7 @@ import {
   FiCalendar,
   FiClock,
 } from "react-icons/fi";
+import { examTemplates } from "@/data/examTemplates";
 import { getOverallProgress } from "@/utils/curriculum";
 
 const summary = [
@@ -47,6 +48,7 @@ function daysSince(dateStr: string): number {
 
 function formatGradeLabel(grade?: string, field?: string): string {
   const g = grade || "12";
+  if (g === examTemplates.LGS.defaultGrade) return "8. Sınıf (LGS)";
   const fieldMap: Record<string, string> = {
     sayisal: "SAY",
     "esit-agirlik": "EA",
@@ -223,6 +225,7 @@ export default function DashboardClient() {
         <div className="inline-flex p-1 bg-slate-100 rounded-xl gap-1 mb-6 flex-wrap">
           {[
             { key: "ALL", label: "Tümü" },
+            { key: examTemplates.LGS.defaultGrade, label: "8. Sınıf (LGS)" },
             { key: "9", label: "9. Sınıf" },
             { key: "10", label: "10. Sınıf" },
             { key: "11", label: "11. Sınıf" },
@@ -280,7 +283,7 @@ export default function DashboardClient() {
             const progress = getOverallProgress(
               student.topics ?? [],
               student.grade,
-              student.field, student.courseKeys,
+              student.field, student.courseKeys, student,
             );
             const { weeklyCount, actual, target, percent } = summaries.get(student)!;
             const meeting = lastMeeting(student, today);

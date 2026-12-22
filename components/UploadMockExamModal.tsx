@@ -5,7 +5,10 @@ import FieldSelect from "@/components/ui/FieldSelect";
 import { prepareScanFile } from "@/utils/scan-file";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useEffect, useRef, useState } from "react";
+import { FiExternalLink, FiFileText } from "react-icons/fi";
 import { toast } from "sonner";
+import LgsExamForm from "@/components/LgsExamForm";
+import type { LgsScan } from "@/lib/lgs-scan";
 import type { Scan } from "@/lib/scan";
 import type { MockExam, Student } from "@/store/useStudentStore";
 
@@ -52,9 +55,22 @@ const example: Scan = {
   ],
 };
 
-function Preview({ file }: { file: File }) {
+const scanStages = [
+  "Belge hazırlanıyor...",
+  "Dersler ve D/Y/B sayıları okunuyor...",
+  "Konu satırları kontrol ediliyor...",
+];
+
+type PreviewProps = {
+  file: File;
+  stage: number | null;
+  onCancel: () => void;
+  onRemove: () => void;
+};
+
+function Preview(props: PreviewProps) {
+  const { file } = props;
   const [url, setUrl] = useState("");
-  const [zoom, setZoom] = useState(false);
   useEffect(() => {
     const src = URL.createObjectURL(file);
     const frame = requestAnimationFrame(() => setUrl(src));
@@ -63,37 +79,53 @@ function Preview({ file }: { file: File }) {
       URL.revokeObjectURL(src);
     };
   }, [file]);
-  if (!url) return null;
+  return url ? <ScanPreview {...props} url={url} /> : null;
+}
+
+export function ScanPreview({ file, url, stage, onCancel, onRemove }: PreviewProps & { url: string }) {
+  const [zoom, setZoom] = useState(false);
+  const pdf = file.type === "application/pdf";
+  const details = <p className="break-all">{file.name} · {Math.ceil(file.size / 1000)} KB</p>;
   return (
-    <div className="overflow-auto max-h-[55vh] lg:max-h-[70vh] bg-slate-100 rounded-xl">
-      {file.type === "application/pdf" ? (
-        <iframe
-          className="w-full h-[54vh] lg:h-[68vh]"
-          title="Karne önizlemesi"
-          src={url}
-        />
-      ) : (
-        <button
-          className="block"
-          onClick={() => setZoom(!zoom)}
-          aria-label="Yakınlaştır veya uzaklaştır"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            alt="Karne"
-            src={url}
-            className={zoom ? "max-w-none w-[1200px]" : "w-full"}
-          />
-        </button>
-      )}
-      <a
-        className="block p-2 text-indigo-800 underline"
-        href={url}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Belgeyi ayrı aç
-      </a>
+    <div className="space-y-2">
+      {!pdf && details}
+      <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+        {pdf ? (
+          <div className="flex flex-col items-center gap-3 p-6 text-center font-medium">
+            <FiFileText size={36} className="text-indigo-600" aria-hidden="true" />
+            {details}
+          </div>
+        ) : (
+          <div className="max-h-[55vh] overflow-auto lg:max-h-[70vh]">
+            <button type="button" className="block" onClick={() => setZoom(!zoom)}
+              aria-label="Yakınlaştır veya uzaklaştır">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img alt="Karne" src={url} className={zoom ? "max-w-none w-[1200px]" : "w-full"} />
+            </button>
+          </div>
+        )}
+        {stage !== null && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-2 text-indigo-600">
+            <span className="absolute left-0 top-0 size-5 rounded-tl-md border-l-2 border-t-2" />
+            <span className="absolute right-0 top-0 size-5 rounded-tr-md border-r-2 border-t-2" />
+            <span className="absolute bottom-0 left-0 size-5 rounded-bl-md border-b-2 border-l-2" />
+            <span className="absolute bottom-0 right-0 size-5 rounded-br-md border-b-2 border-r-2" />
+            <div className="absolute inset-0 border-t-2 border-indigo-500/75 motion-safe:animate-[scan-line_2.4s_ease-in-out_infinite_alternate]" />
+          </div>
+        )}
+      </div>
+      {stage !== null && <p role="status" className="font-medium text-indigo-800">{scanStages[stage]}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <a className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 font-semibold text-indigo-800 underline"
+          href={url} target="_blank" rel="noopener noreferrer">
+          <FiExternalLink aria-hidden="true" /> Belgeyi ayrı aç
+        </a>
+        {stage !== null ? (
+          <button type="button" className={action} onClick={onCancel}>İptal</button>
+        ) : (
+          <button type="button" className={action} onClick={onRemove}>Dosyayı kaldır</button>
+        )}
+      </div>
     </div>
   );
 }
@@ -536,6 +568,19 @@ function Review({
   );
 }
 
+export function ScanError({ error, warnings = [] }: { error: string; warnings?: string[] }) {
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    alert.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
+  return (
+    <div ref={alert} role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-900">
+      <p className="font-semibold">{error}</p>
+      {[...new Set(warnings)].filter(w => w && w !== error).map(w => <p key={w}>{w}</p>)}
+    </div>
+  );
+}
+
 export default function UploadMockExamModal({
   student,
   onClose,
@@ -547,6 +592,7 @@ export default function UploadMockExamModal({
     const selected = input.files?.[0];
     input.value = "";
     if (!selected) return;
+    setScanError(null);
     setPreparing(true);
     setFile(null);
     try {
@@ -558,10 +604,16 @@ export default function UploadMockExamModal({
     }
   }
   const [file, setFile] = useState<File | null>(null);
-  const [scan, setScan] = useState<Scan | null>(null);
-  const [key, setKey] = useState("");
-  const [free, setFree] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [scan, setScan] = useState<Scan | LgsScan | null>(null);
+  const [scanError, setScanError] = useState<{ error: string; warnings?: string[] } | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [stage, setStage] = useState<number | null>(null);
+  const busy = stage !== null;
+  useEffect(() => {
+    if (stage === null || stage >= scanStages.length - 1) return;
+    const timer = window.setTimeout(() => setStage(stage + 1), 3000);
+    return () => window.clearTimeout(timer);
+  }, [stage]);
   const [saving, setSaving] = useState(false);
   const [showDocument, setShowDocument] = useState(false);
   const abort = useRef<AbortController | null>(null);
@@ -584,28 +636,38 @@ export default function UploadMockExamModal({
     onClose();
   };
   async function read() {
-    if (!file || busy || !free || !key.trim()) return;
+    if (!file || busy || !consent || !student._id) return;
     const controller = new AbortController();
     abort.current = controller;
-    setBusy(true);
+    setStage(0);
+    setScanError(null);
     try {
       const body = new FormData();
       body.set("file", file);
-      body.set("apiKey", key.trim());
+      body.set("studentId", student._id);
       body.set("free", "true");
       const res = await fetch("/api/mock-exams/parse", {
         method: "POST",
         body,
         signal: controller.signal,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Okuma başarısız.");
-      if (!controller.signal.aborted) setScan(data);
-    } catch (e) {
+      const data = await res.json().catch(() => null);
+      if (controller.signal.aborted) return;
+      if (!res.ok) {
+        const fallback = res.status === 504 ? "Tarama zaman aşımına uğradı. Lütfen tekrar deneyin."
+          : "Tarama tamamlanamadı. Lütfen tekrar deneyin.";
+        setScanError({ error: data?.error || fallback, warnings: data?.warnings });
+        return;
+      }
+      if (!data) setScanError({ error: "Tarama yanıtı okunamadı. Lütfen tekrar deneyin." });
+      else if (Boolean(data.lgs) !== (student.track === "LGS"))
+        setScanError({ error: "Öğrenci profili değişti. Sayfayı yenileyin." });
+      else setScan(data);
+    } catch {
       if (!controller.signal.aborted)
-        toast.error(e instanceof Error ? e.message : "Karne okunamadı.");
+        setScanError({ error: "Tarama sunucusuna ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin." });
     } finally {
-      setBusy(false);
+      setStage(null);
     }
   }
   async function accept(exam: MockExam, plan: string[]) {
@@ -641,7 +703,7 @@ export default function UploadMockExamModal({
               {!file && <div className="grid gap-3">
                 {([
                   ["Kamerayla çek", "image/*", true],
-                  ["Fotoğraf seç", "image/jpeg,image/png", false],
+                  ["Fotoğraf seç", "image/jpeg,image/png,image/webp", false],
                   ["PDF seç", "application/pdf", false],
                 ] as const).map(([label, accept, camera]) => (
                   <label key={label} className={`relative flex min-h-12 items-center justify-center rounded-xl font-semibold focus-within:ring-2 ${camera ? "bg-indigo-600 text-white md:hidden" : "bg-indigo-50 text-indigo-800"}`}>
@@ -658,32 +720,18 @@ export default function UploadMockExamModal({
                   Ücretsiz katmanda veriler ürün geliştirmede kullanılabilir. Kişisel bilgileri kapatın.
                 </p>
               <label className="block">
-                Gemini API anahtarı · yalnızca bu pencere açıkken tutulur
-                <input
-                  className="input-premium"
-                  autoComplete="off"
-                  type="password"
-                  value={key}
-                  onChange={(e) => {
-                    setKey(e.target.value);
-                    setFree(false);
-                  }}
-                />
-              </label>
-              <label className="block">
                 <input
                   type="checkbox"
-                  checked={free}
-                  onChange={(e) => setFree(e.target.checked)}
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
                 />{" "}
-                AI Studio’da projemin Free Tier olduğunu doğruladım ve belgeyi
-                paylaşmayı onaylıyorum.
+                Belgeyi Google Gemini ile paylaşmayı onaylıyorum.
               </label>
               </>}
               <p role="status" className="text-xs text-slate-600">
-                {preparing ? "Fotoğraf hazırlanıyor…" : "JPG ve PNG fotoğraflar yüklemeden önce sıkıştırılır. PDF en fazla 4 MB olabilir."}
+                {preparing ? "Fotoğraf hazırlanıyor…" : "JPG, PNG ve WEBP fotoğraflar yüklemeden önce sıkıştırılır. PDF en fazla 4 MB olabilir."}
               </p>
-              {process.env.NODE_ENV === "development" && !file && (
+              {process.env.NODE_ENV === "development" && !file && student.track !== "LGS" && (
                 <button className={action} onClick={() => setScan(example)}>
                   Örnek karneyle dene
                 </button>
@@ -717,43 +765,24 @@ export default function UploadMockExamModal({
                 "lg:sticky lg:top-0 min-w-0 space-y-2"
               }
             >
-              <p className="break-all">{file.name} · {Math.ceil(file.size / 1000)} KB</p>
-              <Preview key={file.name + file.lastModified} file={file} />
+              <Preview key={file.name + file.lastModified} file={file} stage={stage}
+                onCancel={() => abort.current?.abort()}
+                onRemove={async () => {
+                  if (scan && !await ask("Bu inceleme kaldırılsın mı?", "Kaldır", true)) return;
+                  setShowDocument(false);
+                  setScan(null);
+                  setScanError(null);
+                  setConsent(false);
+                  setFile(null);
+                }} />
+              {scanError && <ScanError {...scanError} />}
               {!busy && !scan && (
                 <button
                   className="btn-primary"
-                  disabled={!free || !key.trim()}
+                  disabled={!consent || !student._id}
                   onClick={read}
                 >
                   Bu karneyi tara
-                </button>
-              )}
-              {busy ? (
-                <button
-                  className={action}
-                  onClick={() => abort.current?.abort()}
-                >
-                  Tarama sürüyor · İptal et
-                </button>
-              ) : (
-                <button
-                  className={action}
-                  onClick={async () => {
-                    if (
-                      scan &&
-                      !(await ask(
-                        "Bu inceleme kaldırılsın mı?",
-                        "Kaldır",
-                        true,
-                      ))
-                    )
-                      return;
-                    setShowDocument(false);
-                    setScan(null);
-                    setFile(null);
-                  }}
-                >
-                  Dosyayı kaldır
                 </button>
               )}
             </div>
@@ -762,7 +791,14 @@ export default function UploadMockExamModal({
             <div
               className={showDocument ? "hidden lg:block min-w-0" : "min-w-0"}
             >
-              <Review scan={scan} student={student} accept={accept} />
+              {"lgs" in scan ? (
+                <LgsExamForm scan={scan} student={student} onClose={onClose}
+                  onSave={async exam => {
+                    setSaving(true);
+                    try { return await onSave(exam, []); }
+                    finally { setSaving(false); }
+                  }} />
+              ) : <Review scan={scan} student={student} accept={accept} />}
             </div>
           )}
         </div>

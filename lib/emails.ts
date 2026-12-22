@@ -1,3 +1,7 @@
+import type { StudentProfile } from "@/data/examTemplates";
+import { coachSignature } from "@/utils/staff-label";
+import { todayTR } from "@/utils/academic";
+import { lgsReportProgress, lgsReportSeries, reportGradeGroups, schoolPlanAssignments } from "@/utils/lgs-report";
 import { getDenemeExamTypesForStudent } from "@/data/denemeCourses";
 import { getCurriculumForStudent } from "@/data/subjects";
 import { getPublicSiteUrl } from "@/lib/nextauth-url";
@@ -18,6 +22,7 @@ import {
 import {
   analyzeByCourse,
   calculateExamTotalNet,
+  formatNet as formatLgsNet,
   getWeakestCourses,
 } from "@/utils/deneme";
 
@@ -46,9 +51,9 @@ function formatRoles(roles: StaffRole[]) {
   return roles.map((role) => ROLE_LABELS[role]).join(", ");
 }
 
-function emailShell(body: string) {
+function emailShell(body: string, utf8 = false) {
   return `<!DOCTYPE html>
-<html lang="tr">
+<html lang="tr">${utf8 ? '<head><meta charset="utf-8"></head>' : ""}
   <body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,sans-serif;color:#0f172a;">
     <table width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
       <tr>
@@ -112,7 +117,10 @@ function formatNet(value: number | null) {
   return value == null ? "—" : String(value);
 }
 
-export function developmentReportHtml(input: {
+type ReportInput = StudentProfile & {
+  teacherName?: string;
+  teacherTitle?: string;
+  weeklySelectedTopics?: string[];
   studentName: string;
   grade?: string;
   field?: string;
@@ -124,8 +132,11 @@ export function developmentReportHtml(input: {
   solvedQuestionsByTopic: CourseSolvedQuestions;
   mockExams: MockExam[];
   schoolGrades: SchoolExamEntry[];
-  teacherEmail: string;
-}) {
+};
+
+export function developmentReportHtml(input: ReportInput) {
+  if (input.track === "LGS") return lgsReportHtml(input);
+
   const reportDate = new Date().toLocaleDateString("tr-TR", {
     day: "numeric",
     month: "long",
@@ -165,7 +176,7 @@ export function developmentReportHtml(input: {
         <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${escapeHtml(entry.subject)}</td>
         <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:center;">${entry.term}. dönem</td>
         <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:center;">${entry.examIndex}. yazılı</td>
-        <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:bold;">${entry.score}</td>
+        <td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:bold;">${entry.score ?? "—"}</td>
       </tr>`,
     )
     .join("");
@@ -262,8 +273,79 @@ export function developmentReportHtml(input: {
         ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:20px;">${schoolGradeRows}</table>`
         : `<p style="margin:0 0 20px;color:#64748b;">Henüz okul notu girilmemiş.</p>`
     }
-    <p style="margin:0;font-size:13px;color:#64748b;">Bu rapor ${escapeHtml(input.teacherEmail)} tarafından gönderildi.</p>
+    <p style="margin:0;font-size:13px;color:#64748b;">Bu rapor ${escapeHtml(coachSignature(input.teacherName, input.teacherTitle))} tarafından gönderildi.</p>
   `);
+}
+
+function lgsReportHtml(input: ReportInput) {
+  const today = todayTR();
+  const progress = lgsReportProgress(input);
+  const series = lgsReportSeries(input.mockExams);
+  const gradeGroups = reportGradeGroups(input.schoolGrades, today);
+  const assignments = schoolPlanAssignments(input.weeklySelectedTopics);
+  const text = (value: string) => escapeHtml(value).replaceAll("'", "&#39;");
+  const day = (date: string) => text(date.split("-").reverse().join("."));
+  const heading = "margin:20px 0 8px;font-size:16px;color:#312e81;";
+  const row = "padding:8px 0;border-bottom:1px solid #e2e8f0;";
+  const muted = "font-size:13px;color:#475569;";
+  const courseRows = progress.courses.map(course => `
+    <tr><td style="${row}">
+      <strong>${text(course.name)}</strong><br>
+      ${course.total
+        ? `${course.completed}/${course.total} konu · ${course.solved} soru`
+        : "Bu yabancı dil için hazır konu listesi tanımlı değil; deneme netleri ders bazlı takip edilir."}
+    </td></tr>`).join("");
+
+  const exams = series.map(group => {
+    const latest = group.attempts[group.attempts.length - 1];
+    const attempts = [...group.attempts].reverse().map(attempt => {
+      const { sozel, sayisal } = attempt.sessions;
+      return `
+        <div style="${row}">
+          <strong>${text(attempt.name)}</strong> · ${day(attempt.date)}<br>
+          ${sozel !== undefined ? `Sözel ${formatLgsNet(sozel)} · ` : ""}
+          ${sayisal !== undefined ? `Sayısal ${formatLgsNet(sayisal)} · ` : ""}
+          Toplam ${formatLgsNet(attempt.net)} / ${group.ceiling} net<br>
+          <strong>Ağırlıklı Ham Skor: ${formatLgsNet(attempt.score.score)} / ${attempt.score.maxScore}</strong><br>
+          <span style="${muted}">Resmî MEB puanı veya yüzdelik dilim değildir.</span>
+        </div>`;
+    }).join("");
+    return `
+      <div style="padding:12px;margin:0 0 12px;border:1px solid #e2e8f0;border-radius:10px;">
+        <h3 style="margin:0 0 4px;font-size:15px;">${text(group.label)}</h3>
+        ${group.attempts.length} deneme · Ortalama ${formatLgsNet(group.average)} net · Son ${formatLgsNet(latest.net)} net
+        ${attempts}
+      </div>`;
+  }).join("");
+
+  const school = gradeGroups.length || assignments.length ? `
+    <h2 style="${heading}">Yaklaşan Yazılılar / Okul Dersleri Özeti</h2>
+    ${gradeGroups.map(({ title, rows }) => `
+      <h3 style="margin:12px 0 4px;font-size:14px;">${text(title)}</h3>
+      ${rows.map(g => `
+        <div style="${row}">
+          <strong>${text(g.subject)}</strong> · ${text(`${g.term}. dönem · ${g.examIndex}. yazılı`)}
+          ${g.date ? " · " + day(g.date) : ""}${g.score != null ? " · " + text(g.score + "/100") : ""}
+        </div>`).join("")}`).join("")}
+    ${assignments.map(a => `
+      <div style="${row}">Haftalık plan · <strong>${text(a.course)}</strong> · ${text(a.title)}</div>`).join("")}
+  ` : "";
+
+  return emailShell(`
+    <div style="line-height:1.5;font-size:14px;overflow-wrap:anywhere;word-break:break-word;">
+      <p style="margin:0;color:#4f46e5;font-weight:bold;">Veli Gelişim Raporu · 8. Sınıf LGS</p>
+      <h1 style="margin:6px 0;font-size:22px;">${text(input.studentName)}</h1>
+      <p style="margin:0;${muted}">${day(today)}${input.target ? " · Hedef " + text(input.target) : ""}</p>
+      ${input.reportComment?.trim() ? `<h2 style="${heading}">Öğretmen değerlendirmesi</h2>${text(input.reportComment.trim()).replace(/\r?\n/g, "<br>")}` : ""}
+      <h2 style="${heading}">Konu ilerlemesi · ${progress.completed}/${progress.total}</h2>
+      <strong>${progress.solved} soru · %${progress.percentage} tamamlandı</strong>
+      <table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">${courseRows}</table>
+      <h2 style="${heading}">Deneme özeti</h2>
+      ${exams || `<p style="${muted}">Henüz LGS denemesi kaydedilmedi.</p>`}
+      ${school}
+      <p style="margin:20px 0 0;${muted}">Bu rapor ${text(coachSignature(input.teacherName, input.teacherTitle))} tarafından gönderildi.</p>
+    </div>
+  `, true);
 }
 
 export const staffUpdateSubject = "MentorApp yetkiniz güncellendi";

@@ -1,4 +1,5 @@
-import { getAllTopics } from "@/utils/curriculum";
+import { getAllTopics, getProfileTopics } from "@/utils/curriculum";
+import type { StudentProfile } from "@/data/examTemplates";
 import type {
   CourseSolvedQuestions,
   TopicProgress,
@@ -7,12 +8,14 @@ import type {
 /** DB'deki konu listesini güncel müfredatla birleştirir (eksik ID'ler tamamlanır). */
 export function normalizeTopics(
   stored: TopicProgress[] | undefined,
+  profile: StudentProfile = {},
 ): TopicProgress[] {
   const storedMap = new Map(
     (stored ?? []).map((topic) => [topic.id, topic.isCompleted]),
   );
 
-  const result = getAllTopics().map(topic => {
+  const topics = profile.track === "LGS" ? getProfileTopics(profile) : getAllTopics();
+  const result = topics.map(topic => {
     const isCompleted = storedMap.get(topic.id) ?? false;
     storedMap.delete(topic.id);
     return { id: topic.id, isCompleted };

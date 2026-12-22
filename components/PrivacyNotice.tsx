@@ -20,6 +20,7 @@ export default function PrivacyNotice() {
         className="min-h-11 rounded-lg px-2 text-sm font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500"
       >
         Gizlilik ve KVKK Aydınlatma Notu
+        <span className="block text-xs text-slate-600">Veri silme ve dışa aktarma</span>
       </button>
       <dialog
         ref={dialog}
@@ -52,6 +53,14 @@ export default function PrivacyNotice() {
             ve velilere gerekli bilgilendirmeyi yaptıklarını ve gereken onayları aldıklarını beyan eder.
             AI taramasını seçtiğinizde karne dosyası okunmak üzere Google Gemini’ye gönderilir.
             Yüklemeden önce gereksiz kişisel bilgileri kapatın.
+          </p>
+          <p>
+            <strong>Veri dışa aktarma ve silme</strong><br />
+            Öğrenci sayfasında “Excel indir” ile öğretmen kopyasını alabilirsiniz. Dosya özel
+            görüşme notlarını da içerir. Öğrenciyi silmek için önce “Arşivle”, ardından
+            öğrenci listesindeki Arşiv bölümünde “Kalıcı sil” seçeneğini kullanın.
+            Arşivleme kayıtları saklar. Hesap verilerinizle ilgili talepler için aşağıdaki
+            adrese yazabilirsiniz.
           </p>
           <p>
             KVKK’nın 11. maddesi kapsamında verilerinizin nasıl işlendiğini ve kimlere aktarıldığını

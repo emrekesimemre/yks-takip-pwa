@@ -1,5 +1,9 @@
 "use client";
 
+import type { Student } from "@/store/useStudentStore";
+import type { PlanPreferences } from "@/data/lgsSubjects";
+import LgsSubjectSettings from "./LgsSubjectSettings";
+import { toast } from "sonner";
 import { todayTR } from "@/utils/academic";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -8,20 +12,25 @@ import type {
   TopicProgress,
 } from "@/store/useStudentStore";
 import {
-  getIncompleteTopics,
+  getProfileTopics, isTopicCompleted,
   getTopicSolvedCount,
 } from "@/utils/curriculum";
-import { courseTarget, describeWeek, weekTotals, weeklyKey } from "@/utils/weekly";
+import { assignmentId, lgsAssignmentSubjects, courseTarget, describeWeek, weekTotals, weeklyKey } from "@/utils/weekly";
 import { getPacingWarnings } from "@/utils/pacing";
 import PacingAlert from "@/components/PacingAlert";
+import { useConfirm } from "@/components/ConfirmProvider";
 import CourseSolvedQuestionsInput from "@/components/CourseSolvedQuestionsInput";
 import {
   FiPrinter,
   FiCheckCircle,
   FiRotateCcw,
+  FiTrash2,
 } from "react-icons/fi";
 
 type Props = {
+  student: Student;
+  onSavePreferences: (changes: PlanPreferences) => Promise<boolean>;
+  onUpdateActual: (id: string, count: number) => void;
   weeklyNote?: string;
   onSaveNote: (note: string) => void;
   deadline?: string;
@@ -33,12 +42,14 @@ type Props = {
   weeklySolvedQuestionsByCourse: CourseSolvedQuestions;
   weeklySolvedQuestionsByTopic: CourseSolvedQuestions;
   onToggleWeeklySelection: (topicId: string, selected: boolean) => void;
+  onRemoveSchoolAssignments: (ids: string[]) => void;
   onUpdateWeeklyTopicSolvedQuestions: (topicId: string, count: number) => void;
   onPrint: () => void;
   onResetWeeklyPlan: () => void;
 };
 
 export default function WeeklyPlanTab({
+  student, onSavePreferences, onUpdateActual,
   weeklyNote = "", onSaveNote,
   deadline, courseKeys, grade,
   field,
@@ -47,10 +58,12 @@ export default function WeeklyPlanTab({
   weeklySolvedQuestionsByCourse,
   weeklySolvedQuestionsByTopic,
   onToggleWeeklySelection,
+  onRemoveSchoolAssignments,
   onUpdateWeeklyTopicSolvedQuestions,
   onPrint,
   onResetWeeklyPlan,
 }: Props) {
+  const ask = useConfirm();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const note = draft ?? weeklyNote;
@@ -67,19 +80,18 @@ export default function WeeklyPlanTab({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const incompleteTopics = getIncompleteTopics(topics, grade, field, courseKeys);
+  const lgs = student.track === "LGS";
+  const incompleteTopics = getProfileTopics(student).filter(t => !isTopicCompleted(t.id, topics));
+  const options = lgs ? lgsAssignmentSubjects(student) : [];
   const warnings = getPacingWarnings(
     topics,
     weeklySelectedTopics,
     undefined,
     deadline ? new Date(deadline + "T23:59:59+03:00") : undefined,
-    grade, field, courseKeys,
+    grade, field, courseKeys, student,
   );
 
-  const week = describeWeek({
-    grade, field, courseKeys, weeklySelectedTopics, weeklySolvedQuestionsByCourse,
-    weeklySolvedQuestionsByTopic,
-  });
+  const week = describeWeek(student);
   const totals = weekTotals(week);
   const available = new Set(incompleteTopics.map(t => t.id));
   const visible = [...week.items.filter(t => !available.has(t.id)), ...incompleteTopics];
@@ -100,7 +112,8 @@ export default function WeeklyPlanTab({
             Bu Haftanın Planı
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Konuyu seçip soru hedefini girin. Çözülen soru sayısını İlerleme sekmesine girin.
+            {lgs ? "Konu seçin veya ders için ödev ekleyin. Hedef ve çözülen soru sayısını bu ekranda güncelleyebilirsiniz." :
+              "Konuyu seçip soru hedefini girin. Çözülen soru sayısını İlerleme sekmesine girin."}
           </p>
         </div>
         <div className="flex max-md:flex-wrap items-center gap-2 shrink-0">
@@ -141,6 +154,35 @@ export default function WeeklyPlanTab({
         {deadline < todayTR() && " · Hedef tarihi geçti"}
       </p>}
       <PacingAlert warnings={warnings} />
+      {lgs && <>
+        <LgsSubjectSettings student={student} onSave={onSavePreferences} />
+        {options.length > 0 && (
+          <form className="rounded-xl border border-slate-200 p-4" onSubmit={event => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const course = String(form.get("course"));
+            const id = assignmentId(course, String(form.get("note")));
+            if (id.length > 300 || weeklyKey(id).length > 300) return toast.error("Ders veya ödev adını kısaltın.");
+            if (weeklySelectedTopics.includes(id)) return toast.error("Bu ödev zaten planda.");
+            onToggleWeeklySelection(id, true);
+            setExpanded((course === "Yabancı Dil" ? "LGS" : "Okul") + " - " + course);
+            event.currentTarget.reset();
+          }}>
+            <h3 className="mb-2 font-semibold">Okul dersi veya serbest ödev</h3>
+            <div className="grid items-end gap-2 text-sm sm:grid-cols-[1fr_1.5fr_auto]">
+              <label className="min-w-0">Ders
+                <select className="input-premium" name="course">
+                  {options.map(s => <option key={s.key} value={s.name}>{s.name}</option>)}
+                </select>
+              </label>
+              <label>Çalışma başlığı (isteğe bağlı)
+                <input className="input-premium" name="note" maxLength={100} placeholder="Genel çalışma" />
+              </label>
+              <button className="btn-primary" type="submit">Plana ekle</button>
+            </div>
+          </form>
+        )}
+      </>}
 
 
       {visible.length === 0 ? (
@@ -159,6 +201,7 @@ export default function WeeklyPlanTab({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {Object.entries(grouped).map(([group, groupTopics]) => {
             const { exam, course } = groupTopics[0];
+            const school = lgs && exam === "Okul";
             const open = expanded === group;
             const selected = groupTopics.filter(t => weeklySelectedTopics.includes(t.id)).length;
             const weeklySolved = courseTarget(week, exam, course, weeklySolvedQuestionsByCourse);
@@ -166,7 +209,7 @@ export default function WeeklyPlanTab({
             return (
               <div
                 key={group}
-                className="rounded-xl border border-slate-100 bg-slate-50/50 p-4"
+                className={`rounded-xl border border-slate-100 bg-slate-50/50 p-4${lgs ? " min-w-0 [overflow-wrap:anywhere]" : ""}`}
               >
                 <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : group)}
                   className="md:hidden min-h-12 w-full flex items-center justify-between text-left gap-2">
@@ -186,6 +229,19 @@ export default function WeeklyPlanTab({
                     disabled
                   />
                 </div>
+                {school && (
+                  <button type="button" className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                    aria-label={course + " dersini bu haftadan kaldır"}
+                    onClick={async () => {
+                      if (groupTopics.length > 1 && !await ask(
+                        `${course} dersindeki ${groupTopics.length} ödev bu haftadan kaldırılsın mı? Ders tanımı ve yazılı notları korunur.`,
+                        "Bu haftadan kaldır", true,
+                      )) return;
+                      onRemoveSchoolAssignments(groupTopics.map(t => t.id));
+                    }}>
+                    <FiTrash2 aria-hidden="true" /> Bu haftadan kaldır
+                  </button>
+                )}
                 <div className={`space-y-1 md:max-h-72 md:overflow-y-auto md:pr-1 ${open ? "mt-3 md:mt-0" : "max-md:hidden"}`}>
                   {groupTopics.map((topic) => {
                     const isSelected = weeklySelectedTopics.includes(topic.id);
@@ -202,25 +258,41 @@ export default function WeeklyPlanTab({
                             : "hover:bg-white border border-transparent"
                         }`}
                       >
-                        <label
-                          className="mt-0.5 shrink-0 cursor-pointer max-md:flex max-md:items-center max-md:gap-3 max-md:min-h-11 max-md:w-full"
-                          aria-label={`${topic.title} seç`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() =>
-                              onToggleWeeklySelection(topic.id, !isSelected)
-                            }
-                            className="w-4 h-4 max-md:size-6 max-md:shrink-0 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-                          />
-                          <span className="md:hidden text-sm text-slate-700">{topic.title}</span>
-                        </label>
-                        <span className="max-md:hidden flex-1 min-w-0 text-sm text-slate-700 leading-snug">
-                          {topic.title}
-                        </span>
+                        {school ? (
+                          <div className="flex w-full items-center justify-between gap-2 text-sm text-slate-800">
+                            <span>{topic.title}</span>
+                            <button type="button" aria-label={course + " · " + topic.title + " ödevini sil"}
+                              className="flex size-11 shrink-0 items-center justify-center rounded-lg text-red-700 hover:bg-red-50"
+                              onClick={() => onRemoveSchoolAssignments([topic.id])}>
+                              <FiTrash2 size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ) : <>
+                          <label
+                            className="mt-0.5 shrink-0 cursor-pointer max-md:flex max-md:items-center max-md:gap-3 max-md:min-h-11 max-md:w-full"
+                            aria-label={`${topic.title} seç`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() =>
+                                onToggleWeeklySelection(topic.id, !isSelected)
+                              }
+                              className="w-4 h-4 max-md:size-6 max-md:shrink-0 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                            />
+                            <span className="md:hidden text-sm text-slate-700">{topic.title}</span>
+                          </label>
+                          <span className="max-md:hidden flex-1 min-w-0 text-sm text-slate-700 leading-snug">
+                            {topic.title}
+                          </span>
+                        </>}
                         {isSelected && (
-                          <div className="flex w-full justify-end gap-3 text-xs text-slate-600">
+                          <div className={`flex w-full justify-end gap-3 text-xs text-slate-600${lgs ? " flex-wrap" : ""}`}>
+                            {lgs && <label className="flex items-center gap-1">Çözülen
+                              <CourseSolvedQuestionsInput compact label={topic.title + " çözülen"}
+                                value={student.weeklyActualByTopic?.[weeklyKey(topic.id)] ?? 0}
+                                onChange={value => onUpdateActual(topic.id, value)} />
+                            </label>}
                             <label className="flex items-center gap-1">Hedef
                               <CourseSolvedQuestionsInput compact label={`${topic.title} hedef`}
                                 value={topicWeeklySolved}
@@ -257,11 +329,11 @@ export default function WeeklyPlanTab({
               return (
                 <span
                   key={id}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-800 text-xs font-medium rounded-full border border-blue-100"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-800 text-xs font-medium rounded-full border border-blue-100${lgs ? " max-w-full [overflow-wrap:anywhere]" : ""}`}
                 >
                   {meta.exam} {meta.course}: {meta.title}
                   <button
-                    onClick={() => onToggleWeeklySelection(id, false)}
+                    onClick={() => lgs && meta.exam === "Okul" ? onRemoveSchoolAssignments([id]) : onToggleWeeklySelection(id, false)}
                     className="ml-0.5 w-4 h-4 flex items-center justify-center text-blue-500 hover:text-blue-900 hover:bg-blue-100 rounded-full transition-colors"
                     aria-label="Kaldır"
                   >

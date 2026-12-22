@@ -17,8 +17,11 @@ import type {
   Meeting,
   Student,
 } from "@/store/useStudentStore";
-import { courseOptions, getCurriculumForStudent } from "@/data/subjects";
+import { getProfileCurriculum } from "@/utils/curriculum";
+import LgsSubjectSettings from "./LgsSubjectSettings";
+import { courseOptions } from "@/data/subjects";
 import { todayTR } from "@/utils/academic";
+import { formatPacingTargetLabel, getPacingTargetDate } from "@/utils/pacing";
 import { changeStudent } from "@/utils/student-saves";
 
 const tools = {
@@ -152,10 +155,11 @@ function Meetings({ student, save }: FormProps) {
   );
 }
 
-function Plan({ student, save }: FormProps) {
+export function StudentPlanSettings({ student, save }: FormProps) {
   const { grade, field } = student;
+  const curriculum = getProfileCurriculum({ ...student, courseKeys: undefined });
   const defaults = Object.entries(
-    getCurriculumForStudent(grade, field),
+    curriculum,
   ).flatMap(([exam, courses]) =>
     Object.keys(courses).map((c) => exam + "::" + c),
   );
@@ -163,6 +167,9 @@ function Plan({ student, save }: FormProps) {
     student.courseKeys?.length ? student.courseKeys : defaults,
   );
   const [deadline, setDeadline] = useState(student.deadline ?? "");
+  const dateChanged = deadline !== (student.deadline ?? "");
+  const auto = getPacingTargetDate(undefined, grade);
+  const autoLabel = `${auto.getDate()} ${formatPacingTargetLabel(auto)}`;
   return (
     <>
       <label className="block font-medium">
@@ -174,63 +181,78 @@ function Plan({ student, save }: FormProps) {
           onChange={(e) => setDeadline(e.target.value)}
         />
       </label>
-      <button className={action} onClick={() => setDeadline("")}>
-        Otomatik tarihe dön
-      </button>
-      <p>
-        Seçilen dersler ilerlemeyi, hız uyarılarını ve raporları belirler.
-        Kaldırılan dersin kayıtları ve mevcut ödevleri korunur.
-      </p>
-      {Object.entries(courseOptions(grade, field)).map(([exam, courses]) => (
-        <section key={exam} className={box}>
-          <strong>{exam}</strong>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {Object.keys(courses).map((c) => {
-              const key = exam + "::" + c;
-              return (
-                <label className="flex items-center gap-2" key={key}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(key)}
-                    onChange={(e) =>
-                      setSelected(
-                        e.target.checked
-                          ? [...selected, key]
-                          : selected.filter((k) => k !== key),
-                      )
-                    }
-                  />
-                  {c}
-                </label>
-              );
-            })}
-          </div>
-        </section>
-      ))}
-      <div className="flex flex-wrap gap-2">
-        <button
-          className="btn-primary"
-          disabled={!selected.length}
-          onClick={() =>
-            save(
-              {
-                deadline,
-                courseKeys:
-                  selected.length === defaults.length &&
-                  defaults.every((k) => selected.includes(k))
-                    ? []
-                    : selected,
-              },
-              "Dersler ve hedef kaydedildi.",
-            )
-          }
-        >
-          Kaydet
+      {deadline ? (
+        <button type="button" className={action} onClick={() => setDeadline("")}>
+          Otomatik tarihe dön
         </button>
-        <button className={action} onClick={() => setSelected(defaults)}>
-          Varsayılan dersleri seç
-        </button>
-      </div>
+      ) : (
+        <p role="status" className="text-sm font-medium text-indigo-700">
+          {dateChanged ? "Kaydedince otomatik hedef" : "Otomatik hedef aktif"}: {autoLabel}
+        </p>
+      )}
+      {student.track === "LGS" ? <>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-primary disabled:opacity-50" disabled={!dateChanged}
+            onClick={() => save({ deadline }, "Hedef tarihi kaydedildi.")}>
+            Tarihi Kaydet
+          </button>
+          <p className="text-xs text-slate-600">Bu düğme yalnızca hedef tarihini kaydeder.</p>
+        </div>
+        <p className="border-t border-slate-200 pt-4">Altı LGS sınav dersi konu takibinde kalır. Okul ve seçmeli derslerdeki değişiklikler anında kaydedilir.</p>
+        <LgsSubjectSettings student={student} onSave={changes => save(changes, "Dersler güncellendi.")} />
+      </> : <>
+        <p>
+          Seçilen dersler ilerlemeyi, hız uyarılarını ve raporları belirler.
+          Kaldırılan dersin kayıtları ve mevcut ödevleri korunur.
+        </p>
+        {Object.entries(courseOptions(grade, field)).map(([exam, courses]) => (
+          <section key={exam} className={box}>
+            <strong>{exam}</strong>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {Object.keys(courses).map((c) => {
+                const key = exam + "::" + c;
+                return (
+                  <label className="flex items-center gap-2" key={key}>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(key)}
+                      onChange={(e) =>
+                        setSelected(
+                          e.target.checked
+                            ? [...selected, key]
+                            : selected.filter((k) => k !== key),
+                        )
+                      }
+                    />
+                    {c}
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="btn-primary"
+            disabled={!selected.length}
+            onClick={() =>
+              save(
+                {
+                  deadline,
+                  courseKeys: selected.length === defaults.length &&
+                    defaults.every((k) => selected.includes(k)) ? [] : selected,
+                },
+                "Dersler ve hedef kaydedildi.",
+              )
+            }
+          >
+            Dersleri ve Tarihi Kaydet
+          </button>
+          <button className={action} onClick={() => setSelected(defaults)}>
+            Varsayılan dersleri seç
+          </button>
+        </div>
+      </>}
     </>
   );
 }
@@ -253,7 +275,7 @@ export default function StudentTools({
     try {
       await changeStudent(student, changes);
       toast.success(message);
-      if (tool === "plan") setTool(null);
+      if (tool === "plan" && "deadline" in changes) setTool(null);
       return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Kayıt başarısız.");
@@ -336,7 +358,7 @@ export default function StudentTools({
               {tool === "meetings" && (
                 <Meetings student={student} save={save} />
               )}
-              {tool === "plan" && <Plan student={student} save={save} />}
+              {tool === "plan" && <StudentPlanSettings student={student} save={save} />}
             </fieldset>
           </>
         )}

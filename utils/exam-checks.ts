@@ -1,3 +1,4 @@
+import { getLgsExamSubjects, examTemplates } from "@/data/examTemplates";
 import {
   denemeCoursesByType,
   getDenemeCourseDef,
@@ -64,6 +65,19 @@ export function incompleteTyt(type: string, courses: Course[]) {
   return n > 0 && n < 120 ? `${n}/120 soru girildi. ${120 - n} soru eksik. Boşları kontrol edin.` : "";
 }
 
+// Store the exemption on each exam so later profile edits cannot rewrite history.
+export function examSeriesKey(exam: MockExam) {
+  const options = exam.lgs;
+  if (!options) return exam.type;
+  return ["LGS", options.mode, options.branchKey, options.isReligiousExempt ? "muaf" : ""].join(":");
+}
+
+export function lgsExamLabel(options: NonNullable<MockExam["lgs"]>) {
+  const subject = examTemplates.LGS.subjects.find(s => s.key === options.branchKey);
+  const label = subject?.name ?? examTemplates.LGS.modes[options.mode].label;
+  return label + (options.isReligiousExempt ? " · DKAB muaf" : "");
+}
+
 export function duplicateExam(exam: MockExam, list: MockExam[]) {
   const signature = (e: MockExam) =>
     resolveTotals(e.courses)
@@ -75,7 +89,7 @@ export function duplicateExam(exam: MockExam, list: MockExam[]) {
   return list.some(
     (e) =>
       e.id !== exam.id &&
-      e.type === exam.type &&
+      examSeriesKey(e) === examSeriesKey(exam) &&
       e.date === exam.date &&
       (labelKey(e.name) === labelKey(exam.name) ||
         (!!scores && scores === signature(e))),
@@ -83,11 +97,18 @@ export function duplicateExam(exam: MockExam, list: MockExam[]) {
 }
 
 export function examError(e: MockExam) {
-  if (!e.name.trim() || !Object.hasOwn(denemeCoursesByType, e.type))
+  const lgs = e.lgs;
+  if (!e.name.trim() || (lgs ? e.type !== "LGS" : !Object.hasOwn(denemeCoursesByType, e.type)))
     return "Deneme adını ve türünü kontrol edin.";
   const date = new Date(e.date);
   if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== e.date)
     return "Geçerli sınav tarihini seçin.";
+  const allowed = lgs ? getLgsExamSubjects(lgs.mode, lgs) : [];
+  const definition = (key: string) => lgs
+    ? allowed.find(subject => subject.key === key)
+    : getDenemeCourseDef(e.type, key);
+  if (lgs && (!e.courses.some(count) || e.courses.some(c => !definition(c.courseKey))))
+    return "LGS modu, muafiyet ve ders sonuçlarını kontrol edin.";
   const { rows, conflict } = resolveTotals(e.courses);
   if (conflict) return conflict;
   const seen = new Set<string>();
@@ -96,9 +117,9 @@ export function examError(e: MockExam) {
     return "Ders sonucu veya konu ekleyin.";
   const valid = (n: number) => Number.isInteger(n) && n >= 0 && n <= 200;
   for (const c of rows) {
-    if (!count(c) && c.correct === 0 && c.wrong === 0 && c.empty === 0)
+    if (!lgs && !count(c) && c.correct === 0 && c.wrong === 0 && c.empty === 0)
       continue;
-    const def = getDenemeCourseDef(e.type, c.courseKey);
+    const def = definition(c.courseKey);
     if (
       !def &&
       (!c.courseKey.startsWith("UNMAPPED-") ||
@@ -123,6 +144,8 @@ export function examError(e: MockExam) {
     return "TYT toplamı 120 soruyu aşamaz.";
   const groups = new Map<string, number>();
   for (const t of topics) {
+    if (lgs && (!t.courseKey || !definition(t.courseKey) || !seen.has(t.courseKey)))
+      return "LGS konu dersi ve deneme modu uyuşmuyor.";
     const parts = [t.correctCount ?? 0, t.wrongCount ?? 0, t.emptyCount ?? 0];
     const sum = parts.reduce((a, b) => a + b, 0);
     if (
@@ -145,7 +168,7 @@ export function examError(e: MockExam) {
           "Konu toplamı dersin soru sayısını aşıyor · " +
           (t.courseName || t.courseKey)
         );
-      if (n > (getDenemeCourseDef(e.type, t.courseKey)?.maxQuestions ?? 200))
+      if (n > (definition(t.courseKey)?.maxQuestions ?? 200))
         return "Konu toplamı ders sınırını aşıyor.";
     }
   }

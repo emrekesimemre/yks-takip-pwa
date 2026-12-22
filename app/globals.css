@@ -271,6 +271,11 @@ input:is([type="checkbox"], [type="radio"]):focus-visible {
   border-radius: 9999px 9999px 0 0;
 }
 
+@keyframes scan-line {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }

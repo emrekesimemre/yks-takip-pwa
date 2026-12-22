@@ -1,5 +1,7 @@
 "use client";
 
+import LgsDevelopmentReport from "./LgsDevelopmentReport";
+import type { StudentProfile } from "@/data/examTemplates";
 import {
   getDenemeCourseDef,
   getDenemeExamTypeLabel,
@@ -48,7 +50,9 @@ import {
 const PIE_COLORS = ["#2563eb", "#e2e8f0"];
 const BAR_COLOR = "#4f46e5";
 
-type Props = {
+type Props = StudentProfile & {
+  signature?: string;
+  schoolCourses?: string[];
   studentName: string;
   reportComment?: string;
   courseKeys?: string[];
@@ -185,8 +189,15 @@ function CourseBarChart({
   );
 }
 
-export default function DevelopmentReportView({
-  studentName, reportComment,
+export default function DevelopmentReportView(props: Props) {
+  if (props.track === "LGS") return <LgsDevelopmentReport {...props} />;
+  return <YksReport {...props}
+    mockExams={props.mockExams?.filter(e => !e.lgs)}
+    schoolGrades={props.schoolGrades?.filter(e => e.score !== undefined)} />;
+}
+
+function YksReport({
+  studentName, reportComment, signature = "Koç",
   courseKeys, grade,
   field,
   target,
@@ -250,6 +261,7 @@ export default function DevelopmentReportView({
           Veli Gelişim Raporu
         </p>
         <h1 className="text-2xl font-bold text-slate-900">{studentName}</h1>
+        <p className="mt-1 wrap-anywhere text-sm font-medium text-indigo-800">{signature}</p>
         {reportComment&&<div className="mt-3 p-3 rounded-xl bg-indigo-50">
           <h2 className="font-semibold">Öğretmen değerlendirmesi</h2>
           <p className="whitespace-pre-wrap break-words">{reportComment}</p>
@@ -378,7 +390,7 @@ export default function DevelopmentReportView({
                     (entry) => entry.subject === subject && entry.term === term,
                   );
                   const average = Math.round(
-                    entries.reduce((sum, entry) => sum + entry.score, 0) /
+                    entries.reduce((sum, entry) => sum + (entry.score ?? 0), 0) /
                       entries.length,
                   );
                   const sortedEntries = [...entries].sort(

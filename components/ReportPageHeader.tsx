@@ -5,20 +5,21 @@ import { BrandIconMark } from "@/lib/brand-icon";
 
 type Props = {
   studentName: string;
+  track?: string;
   grade?: string;
   field?: string;
 };
 
 export default function ReportPageHeader({
   studentName,
-  grade,
+  track, grade,
   field,
 }: Props) {
   const handlePrint = () => {
     window.print();
   };
 
-  const gradeLabel =
+  const gradeLabel = track === "LGS" ? "8. Sınıf (LGS)" :
     grade === "9"
       ? "9. Sınıf"
       : grade === "10"
@@ -29,7 +30,7 @@ export default function ReportPageHeader({
             ? "Mezun"
             : "12. Sınıf (YKS)";
 
-  const fieldLabel =
+  const fieldLabel = track === "LGS" ? "" :
     field === "sayisal"
       ? "Sayısal"
       : field === "esit-agirlik"

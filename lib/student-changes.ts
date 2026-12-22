@@ -4,7 +4,8 @@ import type { Student } from "@/store/useStudentStore";
 import type { StudentPatchInput } from "./student-payload";
 import { describeWeek } from "@/utils/weekly";
 import { todayTR } from "@/utils/academic";
-import { getCurriculumForStudent } from "@/data/subjects";
+import { getProfileCurriculum } from "@/utils/curriculum";
+import { validStudentProfile } from "@/data/examTemplates";
 
 type Fields = Record<string, unknown>;
 
@@ -49,6 +50,21 @@ export function prepareChange(
   if (body.meetings?.some((m) => m.date > todayTR()))
     throw new StudentChangeError("Görüşme tarihi gelecekte olamaz.");
 
+  if ((body.track || body.grade || body.schoolType) && !validStudentProfile({ ...student, ...body }))
+    throw new StudentChangeError("Sınıf, sınav ve okul türü uyuşmuyor.");
+
+  if (body.schoolGrades) {
+    const previous = new Map((student.schoolGrades ?? []).map(g => [g.id, g]));
+    const isLgs = (body.track ?? student.track) === "LGS";
+    for (const entry of body.schoolGrades) {
+      const old = previous.get(entry.id);
+      if (!isLgs && entry.score === undefined && !isDeepStrictEqual(old, entry))
+        throw new StudentChangeError("Yazılı notu gerekli.");
+      if (isLgs && entry.examIndex === 3 && !isDeepStrictEqual(old, entry))
+        throw new StudentChangeError("LGS için yalnızca 1. ve 2. yazılı girilebilir.");
+    }
+  }
+
   if (body.mockExams) {
     const old = new Map(student.mockExams.map((e) => [e.id, e]));
     if (new Set(body.mockExams.map((e) => e.id)).size !== body.mockExams.length)
@@ -58,6 +74,11 @@ export function prepareChange(
       // Only the server assigns the insertion time. Older exams have no timestamp.
       const recorded = existing ? { ...e, ...(existing.addedAt && { addedAt: existing.addedAt }) } : { ...e, addedAt: at };
       if (existing && isDeepStrictEqual(recorded, existing)) return existing;
+      const profile = { ...student, ...body };
+      if (Boolean(e.lgs) !== (profile.track === "LGS") || (existing && !!existing.lgs !== !!e.lgs))
+        throw new StudentChangeError("Deneme ve öğrenci sınav türü uyuşmuyor.");
+      if (e.lgs && !!e.lgs.isReligiousExempt !== !!(existing?.lgs ?? profile).isReligiousExempt)
+        throw new StudentChangeError("DKAB muafiyetini kontrol edin.");
       const error = examError(e);
       if (error) throw new StudentChangeError(error);
       if (duplicateExam(e, body.mockExams!))
@@ -102,13 +123,7 @@ export function prepareChange(
       fields.courseKeys = [];
     if (
       body.courseKeys?.length &&
-      !Object.keys(
-        getCurriculumForStudent(
-          student.grade,
-          student.field,
-          body.courseKeys,
-        ),
-      ).length
+      !Object.keys(getProfileCurriculum({ ...student, courseKeys: body.courseKeys })).length
     ) {
       throw new StudentChangeError("En az bir ders seçin.");
     }

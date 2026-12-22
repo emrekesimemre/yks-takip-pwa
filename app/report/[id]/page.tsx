@@ -1,8 +1,12 @@
+import type { MockExam } from "@/store/useStudentStore";
+import { schoolPlanCourses } from "@/utils/lgs-report";
 import { Metadata } from "next";
 import { isValidObjectId } from "mongoose";
 import { isReportToken } from "@/lib/report-token";
 import connectMongo from "@/lib/mongo";
 import Student from "@/models/Student";
+import Staff from "@/models/Staff";
+import { coachSignature } from "@/utils/staff-label";
 import DevelopmentReportView from "@/components/DevelopmentReportView";
 import ReportPageHeader from "@/components/ReportPageHeader";
 
@@ -33,13 +37,21 @@ export default async function ReportPage({ params, searchParams }: Props) {
       _id: id, reportToken: token, archivedAt: null,
       $or: [{ reportExpiresAt: null }, { reportExpiresAt: { $gt: new Date() } }],
     },
-    "name grade field reportComment courseKeys target topics solvedQuestionsByCourse solvedQuestionsByTopic mockExams schoolGrades",
+    "name grade teacherId teacherEmail track foreignLanguage weeklySelectedTopics field reportComment courseKeys target topics solvedQuestionsByCourse solvedQuestionsByTopic mockExams schoolGrades",
   );
 
   if (!student) {
     return <InvalidReportLink />;
   }
 
+  // Only resolve the public signature after validating the report link.
+  const teacher = student.teacherId || student.teacherEmail
+    ? await Staff.findOne({
+        ...(student.teacherId ? { _id: student.teacherId } : { email: student.teacherEmail }),
+        roles: "teacher", disabledAt: null,
+      }).select("name coachName coachTitle").lean()
+    : null;
+  const signature = coachSignature(teacher?.coachName ?? teacher?.name, teacher?.coachTitle);
   const studentObj = JSON.parse(
     JSON.stringify(student.toObject({ flattenMaps: true })),
   );
@@ -55,20 +67,24 @@ export default async function ReportPage({ params, searchParams }: Props) {
     {}) as Record<string, number>;
   const solvedQuestionsByTopic = (studentObj.solvedQuestionsByTopic ??
     {}) as Record<string, number>;
-  const mockExams = studentObj.mockExams ?? [];
+  const mockExams = (studentObj.mockExams ?? []).filter((exam: MockExam) =>
+    Boolean(exam.lgs) === (studentObj.track === "LGS"));
   const schoolGrades = studentObj.schoolGrades ?? [];
 
   return (
     <div className="min-h-screen bg-slate-100/70 print:bg-white text-slate-800">
       <ReportPageHeader
         studentName={studentObj.name}
+        track={studentObj.track}
         grade={studentObj.grade}
         field={studentObj.field}
       />
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 print:p-0">
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden print:border-none print:shadow-none">
-          <DevelopmentReportView reportComment={studentObj.reportComment}
+          <DevelopmentReportView signature={signature} reportComment={studentObj.reportComment}
+            track={studentObj.track} foreignLanguage={studentObj.foreignLanguage}
+            schoolCourses={studentObj.track === "LGS" ? schoolPlanCourses(studentObj.weeklySelectedTopics) : []}
             studentName={studentObj.name}
             courseKeys={studentObj.courseKeys}
             grade={studentObj.grade}

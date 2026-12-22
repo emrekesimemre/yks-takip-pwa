@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  examTemplates, resolveStudentProfile, validStudentProfile,
+  type ForeignLanguage, type SchoolType, type StudentProfile, type Track,
+} from "@/data/examTemplates";
 import FieldSelect from "@/components/ui/FieldSelect";
 
 import { showFormError } from "@/utils/form-toast";
@@ -65,6 +69,16 @@ function StudentForm({
 }: StudentFormProps) {
   const { addStudent } = useStudentStore();
   const ask = useConfirm();
+  const original = resolveStudentProfile(editingStudent ?? {});
+  const [profile, setProfile] = useState<Required<StudentProfile>>(original);
+  const isLgs = profile.track === "LGS";
+  function selectTrack(track: Track) {
+    if (track === profile.track) return;
+    const template = examTemplates[track];
+    setProfile(track === original.track ? original : resolveStudentProfile({ track }));
+    setGrade(track === original.track ? initialGrade : template.defaultGrade);
+    setField(track === original.track ? initialField : "");
+  }
   const [name, setName] = useState(initialName);
   const [grade, setGrade] = useState<GradeLevel>(initialGrade);
   const [field, setField] = useState<StudentField>(initialField);
@@ -76,15 +90,21 @@ function StudentForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    if (!validStudentProfile({ ...profile, grade })) {
+      toast.error("Sınıf ve okul türünü kontrol edin.");
+      return;
+    }
 
     setIsSubmitting(true);
     const effectiveField =
-      grade === "9" || grade === "10" ? "" : field || (isEditMode ? "" : "sayisal");
+      isLgs || grade === "9" || grade === "10" ? "" : field || (isEditMode ? "" : "sayisal");
     try {
       if (isEditMode && editingStudent?._id) {
-        if (grade !== initialGrade && !(await ask("Sınıf değişince ders seçimi varsayılana döner. Önceki çalışmalar korunur. Devam edilsin mi?", "Devam et"))) return;
+        if (profile.track !== original.track) {
+          if (!await ask(`${original.track} kaydını ${profile.track} olarak değiştirmek istiyor musunuz? Önceki denemeler ve konu ilerlemesi korunur. Yeni profilde yalnızca ilgili kayıtlar görünür ve ders seçimi varsayılana döner.`, "Sınavı değiştir")) return;
+        } else if (grade !== initialGrade && !(await ask("Sınıf değişince ders seçimi varsayılana döner. Önceki çalışmalar korunur. Devam edilsin mi?", "Devam et"))) return;
         await changeStudent(editingStudent, {
-          name: name.trim(), grade, field: effectiveField, target: target.trim(),
+          ...profile, name: name.trim(), grade, field: effectiveField, target: target.trim(),
           parentEmail: parentEmail.trim(), notes: notes.trim(),
         });
         toast.success("Öğrenci güncellendi.");
@@ -93,7 +113,7 @@ function StudentForm({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            name: name.trim(),
+            ...profile, name: name.trim(),
             grade,
             field: effectiveField,
             target: target.trim(),
@@ -146,6 +166,35 @@ function StudentForm({
           />
         </div>
 
+        <div className="grid grid-cols-2 gap-3 text-sm font-semibold text-slate-700">
+          <div>Sınav
+            <FieldSelect label="Sınav" className="input-premium mt-1.5" value={profile.track}
+              onChange={value => selectTrack(value as Track)}
+              options={[{ value: "YKS", label: "YKS" }, { value: "LGS", label: "LGS · 8. Sınıf" }]} />
+          </div>
+          <div>Okul türü
+            <FieldSelect label="Okul türü" className="input-premium mt-1.5" value={profile.schoolType}
+              onChange={value => setProfile({ ...profile, schoolType: value as SchoolType })}
+              options={examTemplates[profile.track].schoolTypes.map(value => ({
+                value, label: { IHL: "İHL", LISE: "Lise", GENEL_ORTAOKUL: "Genel Ortaokul", IHO: "İHO" }[value],
+              }))} />
+          </div>
+        </div>
+        {isLgs ? (
+          <div className="space-y-3 text-sm text-slate-700">
+            <div className="font-semibold">Yabancı dil
+              <FieldSelect label="Yabancı dil" className="input-premium mt-1.5" value={profile.foreignLanguage}
+                onChange={value => setProfile({ ...profile, foreignLanguage: value as ForeignLanguage })}
+                options={[{ value: "EN", label: "İngilizce" }, { value: "DE", label: "Almanca" }, { value: "FR", label: "Fransızca" }]} />
+            </div>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={profile.isReligiousExempt}
+                onChange={event => setProfile({ ...profile, isReligiousExempt: event.target.checked })} />
+              Din Kültürü ve Ahlak Bilgisi dersinden muaf
+            </label>
+            {isEditMode && <p className="text-xs">Muafiyet değişikliği yeni denemelere uygulanır.</p>}
+          </div>
+        ) : (
         <div
           className={`grid grid-cols-1 ${
             grade === "11" || grade === "12" || grade === "mezun"
@@ -202,6 +251,7 @@ function StudentForm({
             </div>
           )}
         </div>
+        )}
 
         <div>
           <label className="block text-sm font-semibold text-slate-700 mb-1.5">
@@ -213,7 +263,7 @@ function StudentForm({
             onChange={(e) => setTarget(e.target.value)}
             className="input-premium"
             placeholder={
-              grade === "9" || grade === "10"
+              isLgs ? "Örn: Fen Lisesi" : grade === "9" || grade === "10"
                 ? "Örn: Yıl Sonu 90+ Ortalama"
                 : "Örn: İTÜ Bilgisayar Mühendisliği"
             }
@@ -294,7 +344,7 @@ export default function AddStudentModal() {
     <AnimatedModal mobilePage
       isOpen={isOpen}
       onClose={handleClose}
-      className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden"
+      className="bg-white rounded-2xl w-full max-w-md shadow-2xl max-h-[92dvh] overflow-y-auto"
     >
       <div className="h-1 bg-gradient-to-r from-blue-500 to-indigo-500" />
       <div className="p-6">

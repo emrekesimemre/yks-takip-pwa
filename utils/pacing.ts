@@ -1,14 +1,14 @@
-import { getCurriculumForStudent } from "@/data/subjects";
+import { getProfileCurriculum, isTopicCompleted } from "@/utils/curriculum";
+import { examTemplates, type StudentProfile } from "@/data/examTemplates";
 import type { TopicProgress } from "@/store/useStudentStore";
-import { isTopicCompleted } from "@/utils/curriculum";
 
 /** YKS / Okul hazırlık dönemindeki hedef tarihi:
- * 9, 10 ve 11. sınıflar için bir sonraki 15 Haziran (okul kapanışı).
+ * 8, 9, 10 ve 11. sınıflar için bir sonraki 15 Haziran (okul kapanışı).
  * 12 ve mezun (YKS) için 31 Mart, ardından 15 Haziran’a kadar telafi dönemi.
  */
 export function getPacingTargetDate(from: Date = new Date(), grade?: string): Date {
   const year = from.getFullYear();
-  if (grade === "9" || grade === "10" || grade === "11") {
+  if (grade === examTemplates.LGS.defaultGrade || grade === "9" || grade === "10" || grade === "11") {
     const juneEnd = new Date(year, 5, 15, 23, 59, 59, 999);
     if (from.getTime() <= juneEnd.getTime()) {
       return juneEnd;
@@ -70,11 +70,12 @@ export function getPacingWarnings(
   grade?: string,
   field?: string,
   courseKeys?: string[],
+  profile?: StudentProfile,
 ): PacingWarning[] {
   const effectiveTargetDate = targetDate ?? getPacingTargetDate(from, grade);
   const weeksRemaining = getWeeksRemaining(from, effectiveTargetDate);
   const warnings: PacingWarning[] = [];
-  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
+  const studentCurriculum = getProfileCurriculum({ ...profile, grade, field, courseKeys });
 
   Object.entries(studentCurriculum).forEach(([exam, courses]) => {
     Object.entries(courses).forEach(([course, courseTopics]) => {

@@ -480,7 +480,7 @@ export async function deleteStaff(
   }
 
   // Open registration must not reinstate an account removed by an administrator.
-  await Staff.updateOne({ email }, { $set: { roles: [], disabledAt: new Date(), name: "" } });
+  await Staff.updateOne({ email }, { $set: { roles: [], disabledAt: new Date(), name: "", coachName: "", coachTitle: "" } });
   invalidateStaffCache();
 }
 

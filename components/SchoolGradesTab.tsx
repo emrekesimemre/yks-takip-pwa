@@ -95,8 +95,9 @@ function getEntries(
 }
 
 function calcAverage(entries: SchoolExamEntry[]): number | null {
-  if (entries.length === 0) return null;
-  return Math.round(entries.reduce((s, e) => s + e.score, 0) / entries.length);
+  const scores = entries.flatMap(e => e.score === undefined ? [] : [e.score]);
+  if (!scores.length) return null;
+  return Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
 }
 
 function avgColor(avg: number | null): string {

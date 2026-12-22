@@ -34,4 +34,47 @@ test("large images are scaled before the size check and temporary resources are 
   assert.equal(output.type, "image/jpeg");
   assert.equal(canvas.width, 0);
   assert.equal(bitmap.close.mock.callCount(), 1);
+  const webp = await prepareScanFile(new File(["sample"], "karne.webp", { type: "image/webp" }));
+  assert.equal(webp.type, "image/jpeg");
+  assert.equal(webp.name, "karne.jpg");
+});
+
+test("PDF card and image preview render all three scan stages and the cancel action", async () => {
+  const { load } = await import("./route-loader.mjs");
+  const react = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { ScanPreview, ScanError } = load("components/UploadMockExamModal", {
+    react, "react/jsx-runtime": await import("react/jsx-runtime"), "react-icons/fi": await import("react-icons/fi"),
+    "@/components/ui/FieldSelect": {}, "@/components/ConfirmProvider": {}, "@/components/LgsExamForm": {},
+    "@/utils/scan-file": { prepareScanFile }, "@/data/denemeCourses": {}, "@/utils/exam-checks": {},
+    "@/utils/deneme": {}, "@/utils/curriculum": {}, "@/utils/topicMatcher": {}, "./ui/AnimatedModal": {}, sonner: {},
+  }, ".tsx");
+  const error = "Gemini şu an yoğun. Birkaç saniye sonra tekrar deneyin.";
+  const alert = renderToStaticMarkup(react.createElement(ScanError, { error, warnings: [error, "Tekrar deneyin."] }));
+  assert.match(alert, /role="alert"/);
+  assert.equal(alert.split(error).length, 2);
+  assert.ok(renderToStaticMarkup(react.createElement(ScanError, { error })).includes(error));
+  const pdf = new File(["%PDF-test"], "karne.pdf", { type: "application/pdf" });
+  const render = (file, stage) => renderToStaticMarkup(react.createElement(ScanPreview, { file, stage, url: "blob:scan" }));
+  const card = render(pdf, null);
+  assert.match(card, /karne.pdf · 1 KB/);
+  assert.match(card, /href="blob:scan" target="_blank"/);
+  assert.match(card, /Belgeyi ayrı aç/);
+  assert.match(card, /Dosyayı kaldır/);
+  assert.doesNotMatch(card, /iframe|<img|scan-line|İptal/);
+  const stages = ["Belge hazırlanıyor...", "Dersler ve D\/Y\/B sayıları okunuyor...", "Konu satırları kontrol ediliyor..."];
+  for (const [index, message] of stages.entries()) {
+    const html = render(pdf, index);
+    assert.ok(html.includes(message));
+    assert.match(html, /role="status"/);
+    assert.match(html, /motion-safe:animate-\[scan-line/);
+    assert.match(html, />İptal</);
+    assert.doesNotMatch(html, /Dosyayı kaldır|progressbar/);
+  }
+  for (const type of ["image/png", "image/jpeg", "image/webp"]) {
+    const html = render(new File(["sample"], "karne", { type }), 0);
+    assert.match(html, /<img /);
+    assert.match(html, /Yakınlaştır veya uzaklaştır/);
+    assert.match(html, /scan-line/);
+  }
 });

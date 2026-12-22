@@ -1,5 +1,6 @@
 "use client";
 
+import LgsExamForm from "@/components/LgsExamForm";
 import FieldSelect from "@/components/ui/FieldSelect";
 
 import { showFormError } from "@/utils/form-toast";
@@ -42,6 +43,7 @@ import {
 } from "react-icons/fi";
 
 type Props = {
+  student: import("@/store/useStudentStore").Student;
   isOpen: boolean;
   grade?: string;
   field?: string;
@@ -847,7 +849,7 @@ function MockExamForm({ exam, grade, field, courseKeys, onClose, onSave }: FormP
 }
 
 export default function AddMockExamModal({
-  isOpen,
+  student, isOpen,
   grade,
   field, courseKeys,
   onClose,
@@ -860,7 +862,11 @@ export default function AddMockExamModal({
       onClose={onClose}
       className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
     >
-      {isOpen ? (
+      {isOpen && student.track === "LGS" ? (
+        <div className="overflow-y-auto p-4 sm:p-6">
+          <LgsExamForm key={exam?.id ?? "new"} student={student} exam={exam} onSave={onSave} onClose={onClose} />
+        </div>
+      ) : isOpen ? (
         <MockExamForm
           key={exam?.id ?? "new"}
           exam={exam}

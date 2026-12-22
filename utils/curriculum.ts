@@ -5,6 +5,18 @@ import {
   type Course,
 } from "@/data/subjects";
 import type { TopicProgress } from "@/store/useStudentStore";
+import { examTemplates, type StudentProfile } from "@/data/examTemplates";
+import { getLgsCurriculum } from "@/data/lgsTopics";
+
+type CurriculumProfile = StudentProfile & { grade?: string; field?: string; courseKeys?: string[] };
+
+export function getProfileCurriculum(student: CurriculumProfile): Record<string, Course> {
+  if (student.track !== "LGS")
+    return getCurriculumForStudent(student.grade, student.field, student.courseKeys);
+
+  // Stored YKS course selections must never hide one of the six LGS subjects.
+  return { LGS: getLgsCurriculum(student.foreignLanguage) };
+}
 
 export type ExamType = string;
 
@@ -43,7 +55,11 @@ export function getAllTopics(): TopicMeta[] {
 }
 
 export function getStudentTopics(grade?: string, field?: string, courseKeys?: string[]): TopicMeta[] {
-  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
+  return getProfileTopics({ grade, field, courseKeys });
+}
+
+export function getProfileTopics(student: CurriculumProfile): TopicMeta[] {
+  const studentCurriculum = getProfileCurriculum(student);
   const result: TopicMeta[] = [];
   const seenIds = new Set<string>();
 
@@ -118,8 +134,9 @@ export function getOverallProgress(
   grade?: string,
   field?: string,
   courseKeys?: string[],
+  profile?: StudentProfile,
 ): number {
-  const studentTopics = getStudentTopics(grade, field, courseKeys);
+  const studentTopics = getProfileTopics({ ...profile, grade, field, courseKeys });
   if (studentTopics.length === 0) return 0;
   const completed = studentTopics.filter((t) => isTopicCompleted(t.id, topics)).length;
   return Math.round((completed / studentTopics.length) * 100);
@@ -182,6 +199,11 @@ export function getIncompleteTopics(
 }
 
 export function getCourseKey(exam: string, course: string): string {
+  // LGS display names can contain periods, which MongoDB map keys reject.
+  if (exam === "LGS") {
+    const subject = examTemplates.LGS.subjects.find(s => s.name === course);
+    if (subject) return subject.key;
+  }
   return `${exam.replace(/\./g, "")}-${course}`;
 }
 
@@ -190,6 +212,8 @@ export function formatExamCourseLabel(exam: string, course: string): string {
 }
 
 export function parseCourseKey(key: string): { exam: string; course: string } {
+  const subject = examTemplates.LGS.subjects.find(s => s.key === key);
+  if (subject) return { exam: "LGS", course: subject.name };
   const [exam, ...rest] = key.split("-");
   return { exam, course: rest.join("-") };
 }
@@ -261,6 +285,7 @@ export function getTotalSolvedQuestions(
   grade?: string,
   field?: string,
   courseKeys?: string[],
+  profile?: StudentProfile,
 ): number {
   const normalizedTopics =
     topicRecord instanceof Map
@@ -271,8 +296,14 @@ export function getTotalSolvedQuestions(
       ? Object.fromEntries(courseRecord)
       : (courseRecord ?? {});
 
-  const curriculum = getCurriculumForStudent(grade, field, courseKeys);
+  const curriculum = getProfileCurriculum({ ...profile, grade, field, courseKeys });
   let total = getExtraSolvedQuestions(normalizedTopics);
+  // Homework contributes to the lifetime count, never to topic completion.
+  if (profile?.track === "LGS") {
+    for (const [key, count] of Object.entries(normalizedTopics)) {
+      if (key.startsWith("lgs-plan:")) total += count;
+    }
+  }
   for (const [exam, courses] of Object.entries(curriculum)) {
     for (const [course, topics] of Object.entries(courses)) {
       total += getCourseGeneralSolvedCount(normalizedCourses, exam, course);
