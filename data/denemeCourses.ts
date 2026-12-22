@@ -10,7 +10,14 @@ export type DenemeExamType =
   | "DENEME_11_DIL"
   | "KDS";
 
-export type DenemeCourseDef = {
+export type SubjectFlags = {
+  isExamSubject: boolean;
+  hasTopicTree: boolean;
+  isTrackedInWeeklyPlan: boolean;
+};
+
+// Existing YKS definitions predate these flags.
+export type DenemeCourseDef = Partial<SubjectFlags> & {
   key: string;
   name: string;
   maxQuestions: number;

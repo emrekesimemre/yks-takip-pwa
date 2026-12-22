@@ -9,7 +9,7 @@ type AuthSuccess = { ok: true; email: string };
 
 export async function requireTeacherSession(): Promise<AuthFailure | (AuthSuccess & Teacher & { scope: ReturnType<typeof studentScope> })> {
   const session = await getServerSession(authOptions);
-  const email = session?.user?.email?.toLowerCase();
+  const email = session?.user?.email?.trim().toLowerCase();
   if (!email) return { ok: false, response: unauthorized() };
   const teacher = await lookupTeacher(email, session?.user.staffId);
   if (!teacher) {
@@ -20,7 +20,7 @@ export async function requireTeacherSession(): Promise<AuthFailure | (AuthSucces
 
 export async function requireAdminSession(): Promise<AuthFailure | AuthSuccess> {
   const session = await getServerSession(authOptions);
-  const email = session?.user?.email?.toLowerCase();
+  const email = session?.user?.email?.trim().toLowerCase();
   if (!email) return { ok: false, response: unauthorized() };
   if (!(await isAdminEmail(email))) {
     return { ok: false, response: forbidden() };

@@ -3,11 +3,28 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FiChevronRight, FiGrid, FiMail } from "react-icons/fi";
-import { supportEmail } from "@/lib/contact";
+import { supportEmail, supportWhatsApp } from "@/lib/contact";
+import { FaWhatsapp } from "react-icons/fa";
+import PrivacyNotice from "./PrivacyNotice";
+import { coachSignature } from "@/utils/staff-label";
+import { toast } from "sonner";
 import { FREE, type Usage } from "@/lib/plans";
 
 const actionRow =
   "flex min-h-16 w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-sm font-semibold text-slate-800 hover:bg-slate-50";
+
+const supportCards = [
+  {
+    title: "Geri Bildirim / Destek", description: supportEmail,
+    href: `mailto:${supportEmail}?subject=MentorApp%20geri%20bildirim`,
+    Icon: FiMail, color: "text-blue-600",
+  },
+  {
+    title: "Geri Bildirim / WhatsApp", description: "WhatsApp üzerinden mesaj gönder",
+    href: supportWhatsApp, external: true,
+    Icon: FaWhatsapp, color: "text-emerald-700",
+  },
+];
 
 export default function PlanUsage({
   showAdmin = false,
@@ -19,16 +36,20 @@ export default function PlanUsage({
   return (
     <div className="space-y-3">
       {pending ? <UsageCards usage={null} /> : <UsageDetails />}
-      <a href={`mailto:${supportEmail}?subject=MentorApp%20geri%20bildirim`} className={actionRow}>
-        <FiMail aria-hidden="true" className="shrink-0 text-lg text-blue-600" />
-        <span className="min-w-0 flex-1">
-          Geri Bildirim / Destek
-          <span className="mt-0.5 block wrap-anywhere text-xs font-normal text-slate-500">
-            {supportEmail}
+      {supportCards.map(({ title, description, href, Icon, color, external }) => href && (
+        <a key={title} href={href} className={actionRow}
+          target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>
+          <Icon aria-hidden="true" className={`shrink-0 text-lg ${color}`} />
+          <span className="min-w-0 flex-1">
+            {title}
+            <span className="mt-0.5 block wrap-anywhere text-xs font-normal text-slate-500">
+              {description}
+            </span>
           </span>
-        </span>
-        <FiChevronRight aria-hidden="true" className="shrink-0 text-lg text-slate-400" />
-      </a>
+          <FiChevronRight aria-hidden="true" className="shrink-0 text-lg text-slate-400" />
+        </a>
+      ))}
+      <PrivacyNotice />
       {showAdmin && (
         <Link href="/admin" className={actionRow}>
           <FiGrid aria-hidden="true" className="shrink-0 text-lg text-blue-600" />
@@ -40,8 +61,58 @@ export default function PlanUsage({
   );
 }
 
+type Signature = { coachName: string; coachTitle: string };
+
+function SignatureForm({ profile }: { profile: Signature }) {
+  const [name, setName] = useState(profile.coachName ?? "");
+  const [title, setTitle] = useState(profile.coachTitle ?? "");
+  const [saving, setSaving] = useState(false);
+
+  return (
+    <form className="mt-3 text-sm" onSubmit={async event => {
+      event.preventDefault();
+      if (saving) return;
+      setSaving(true);
+      try {
+        const response = await fetch("/api/profile", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ coachName: name.trim(), coachTitle: title.trim() }),
+        });
+        if (!response.ok) {
+          toast.error((await response.json()).error || "İmza kaydedilemedi.");
+          return;
+        }
+        const saved: Signature = await response.json();
+        setName(saved.coachName);
+        setTitle(saved.coachTitle);
+        toast.success("Koç imzası kaydedildi.");
+      } catch {
+        toast.error("İmza kaydedilemedi. Tekrar deneyin.");
+      } finally {
+        setSaving(false);
+      }
+    }}>
+      <fieldset disabled={saving} className="min-w-0 space-y-2">
+        <legend className="font-semibold">Koç imzası</legend>
+        <label className="block">Ad soyad
+          <input className="input-premium" value={name} onChange={e => setName(e.target.value)} maxLength={80} />
+        </label>
+        <label className="block">Unvan
+          <input className="input-premium" value={title} onChange={e => setTitle(e.target.value)}
+            maxLength={80} placeholder="Rehber Öğretmen" />
+        </label>
+        <p className="text-xs leading-5 text-slate-600">Veli raporlarında ve e-postalarda görünecek imza
+          <strong className="block wrap-anywhere">{coachSignature(name, title)}</strong>
+        </p>
+        <button type="submit" className="btn-primary">{saving ? "Kaydediliyor…" : "İmzayı kaydet"}</button>
+      </fieldset>
+    </form>
+  );
+}
+
 function UsageDetails() {
-  const [usage, setUsage] = useState<Usage | null>(null);
+  const [usage, setUsage] = useState<(Usage & Signature) | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -76,10 +147,13 @@ function UsageDetails() {
         </button>
       </div>
     );
-  return <UsageCards usage={usage} />;
+  return <>
+    <UsageCards usage={usage} />
+    {usage && <SignatureForm profile={usage} />}
+  </>;
 }
 
-function UsageCards({ usage }: { usage: Usage | null }) {
+export function UsageCards({ usage }: { usage: Usage | null }) {
   const free = usage?.plan === "free";
   const renewal =
     usage &&
@@ -114,7 +188,7 @@ function UsageCards({ usage }: { usage: Usage | null }) {
         {(
           [
             ["Aktif öğrenci", usage?.activeStudents, usage?.remainingStudents, FREE.students],
-            ["AI karne taraması (30 gün)", usage?.aiScanCount, usage?.remainingScans, FREE.scans],
+            ["AI karne taraması (30 günlük dönem)", usage?.aiScanCount, usage?.remainingScans, FREE.scans],
           ] as const
         ).map(([label, used, remaining, limit]) => (
           <div key={label} className="rounded-xl bg-slate-50 p-3">
@@ -145,11 +219,11 @@ function UsageCards({ usage }: { usage: Usage | null }) {
       </dl>
       <div className="min-h-12 text-xs leading-4 text-slate-600">
         {usage ? (
-          free ? (
-            `Tarama hakları ${renewal} itibarıyla yenilenir. Arşivlenen öğrenciler kotaya dahil edilmez.`
-          ) : (
-            `Tarama sayacı ${renewal} itibarıyla sıfırlanır. Pro planınızda tarama sınırı yoktur.`
-          )
+          <>
+            <p>Yalnızca başarılı taramalar sayılır. Sayaç 30 günde bir sıfırlanır.</p>
+            <p className="font-medium">Sonraki sıfırlama · {renewal} (TSİ)</p>
+            <p>{free ? "Arşivlenen öğrenciler kotaya dahil edilmez." : "Pro planınızda tarama sınırı yoktur."}</p>
+          </>
         ) : (
           <div aria-hidden="true" className="animate-pulse space-y-2 pt-1 motion-reduce:animate-none">
             <div className="h-2 w-full rounded bg-slate-200" />

@@ -73,15 +73,18 @@ const deps = {
   "@/lib/quotas": quotas,
   "@/lib/mongo": { default: connect },
   "@/models/Student": { default: Student },
+  "@/models/Staff": { default: Staff },
+  "@/utils/staff-label": await import("../utils/staff-label.ts"),
+  zod: await import("zod"),
   "@/lib/mail": { parseOptionalEmail: () => "" },
-  "@/data/subjects": await import("../data/subjects.ts"),
+  "@/utils/curriculum": await import("../utils/curriculum.ts"),
   "@/lib/student-changes": await import("../lib/student-changes.ts"),
   "@/lib/student-payload": await import("../lib/student-payload.ts"),
 };
 const students = load("app/api/students/route", deps);
 const detail = load("app/api/students/[id]/route", deps);
 const profile = load("app/api/profile/route", deps);
-const usage = async () => (await profile.GET()).json();
+const usage = async () => (await profile.GET(new Request("http://localhost/api/profile"))).json();
 const create = () =>
   students.POST(
     new Request("http://localhost/api/students", {
@@ -89,6 +92,7 @@ const create = () =>
       body: JSON.stringify({ name: "Faz 3", teacherEmail: legacy, plan: "pro" }),
     }),
   );
+process.env.GEMINI_API_KEY = "synthetic-key-for-stub";
 let scans = 0;
 let failure = 0;
 const parser = load("app/api/mock-exams/parse/route", {
@@ -107,7 +111,6 @@ const parser = load("app/api/mock-exams/parse/route", {
 function scan() {
   const body = new FormData();
   body.set("file", new File(["test"], "karne.jpg"));
-  body.set("apiKey", "test".repeat(5));
   body.set("free", "true");
   return parser.POST(new Request("http://localhost/api/mock-exams/parse", { method: "POST", body }));
 }

@@ -1,4 +1,11 @@
 import mongoose from "mongoose";
+// The dev seed imports this model directly in Node, without Next's alias resolver.
+import {
+  examTemplates, foreignLanguages, gradeLevels, lgsModes, resolveStudentProfile,
+  schoolTypes, tracks, type StudentProfile,
+} from "../data/examTemplates.ts";
+
+const defaults = resolveStudentProfile();
 
 const { Schema, model, models } = mongoose;
 
@@ -55,6 +62,11 @@ const MockExamSchema = new Schema(
     type: { type: String, required: true },
     date: { type: String, required: true },
     addedAt: String,
+    lgs: new Schema({
+      mode: { type: String, enum: lgsModes, required: true },
+      branchKey: { type: String, enum: examTemplates.LGS.subjects.map(s => s.key) },
+      isReligiousExempt: Boolean,
+    }, { _id: false }),
     courses: [MockExamCourseResultSchema],
     topics: { type: [MockExamTopicResultSchema], default: [] },
     wrongTopics: { type: [MockExamWrongTopicSchema], default: [] },
@@ -68,7 +80,11 @@ const SchoolExamEntrySchema = new Schema(
     subject: { type: String, required: true },
     term: { type: Number, enum: [1, 2], required: true },
     examIndex: { type: Number, enum: [1, 2, 3], required: true },
-    score: { type: Number, min: 0, max: 100, required: true },
+    score: {
+      type: Number, min: 0, max: 100,
+      required(this: { date?: string }) { return !this.date; },
+    },
+    date: String,
   },
   { _id: false },
 );
@@ -76,10 +92,22 @@ const SchoolExamEntrySchema = new Schema(
 const StudentSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 80 },
+    track: { type: String, enum: tracks, default: defaults.track },
+    schoolType: {
+      type: String, enum: schoolTypes,
+      default(this: StudentProfile) {
+        return examTemplates[this.track ?? defaults.track].defaultSchoolType;
+      },
+    },
+    foreignLanguage: { type: String, enum: foreignLanguages, default: defaults.foreignLanguage },
+    isReligiousExempt: { type: Boolean, default: defaults.isReligiousExempt },
+    disabledPlanSubjectKeys: { type: [String], default: undefined },
     grade: {
       type: String,
-      enum: ["9", "10", "11", "12", "mezun"],
-      default: "12",
+      enum: gradeLevels,
+      default(this: StudentProfile) {
+        return examTemplates[this.track ?? defaults.track].defaultGrade;
+      },
     },
     field: {
       type: String,

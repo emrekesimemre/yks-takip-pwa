@@ -17,6 +17,9 @@ const StaffSchema = new Schema(
       maxlength: 80,
       default: "",
     },
+    // Explicitly clearing the signature must not restore the Google display name.
+    coachName: { type: String, trim: true, maxlength: 80 },
+    coachTitle: { type: String, trim: true, maxlength: 80 },
     plan: { type: String, enum: ["free", "pro"], default: "pro" },
     selfRegistered: { type: Boolean, default: false, immutable: true },
     aiScanCount: { type: Number, min: 0, default: 0 },

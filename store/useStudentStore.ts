@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import type { gradeLevels, StudentProfile } from "@/data/examTemplates";
+import type { PlanPreferences } from "@/data/lgsSubjects";
 
 export type TopicProgress = {
   id: string;
@@ -16,7 +18,7 @@ export type MockExamCourseResult = {
   empty: number;
 };
 
-export type GradeLevel = "9" | "10" | "11" | "12" | "mezun";
+export type GradeLevel = typeof gradeLevels[number];
 export type StudentField =
   | "sayisal"
   | "esit-agirlik"
@@ -50,6 +52,7 @@ export type MockExamTopicResult = {
 };
 
 export type MockExam = {
+  lgs?: import("@/utils/examScoring").LgsExamOptions;
   addedAt?: string;
   id: string;
   name: string;
@@ -66,7 +69,8 @@ export type SchoolExamEntry = {
   subject: string;       // ör. "Matematik"
   term: 1 | 2;           // 1. veya 2. Dönem
   examIndex: 1 | 2 | 3;  // Kaçıncı yazılı
-  score: number;         // 0-100
+  score?: number;        // 0-100, tarih önceden girilebilir
+  date?: string;         // YYYY-MM-DD
 };
 
 export type WeeklyRecord = {
@@ -81,7 +85,7 @@ export type PastYear = Pick<Student,
   "schoolGrades" | "mockExams" | "weeklyHistory" | "courseKeys" | "customSubjects" | "deadline"
 > & { schoolYear: number };
 
-export type Student = {
+export type Student = StudentProfile & PlanPreferences & {
   schoolYear?: number;
   pastYears?: PastYear[];
   deadline?: string;
@@ -90,7 +94,6 @@ export type Student = {
   reportExpiresAt?: string | null;
   meetings?: Meeting[];
   progressVersion?: number;
-  customSubjects?: string[];
   weeklyActualByTopic?: TopicSolvedQuestions;
   weeklyHistory?: WeeklyRecord[];
   _id?: string;

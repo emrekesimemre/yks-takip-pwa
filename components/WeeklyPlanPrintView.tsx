@@ -1,7 +1,8 @@
+import type { StudentProfile } from "@/data/examTemplates";
 import { describeWeek, courseTarget, weekTotals } from "@/utils/weekly";
 import type { CourseSolvedQuestions } from "@/store/useStudentStore";
 
-type Props = {
+type Props = StudentProfile & {
   courseKeys?: string[];
   grade?: string;
   field?: string;
@@ -15,14 +16,14 @@ type Props = {
 };
 
 export default function WeeklyPlanPrintView({
-  courseKeys, grade, field, studentName,
+  track, foreignLanguage, courseKeys, grade, field, studentName,
   weeklyNote,
   weeklySelectedTopics,
   weeklySolvedQuestionsByCourse = {},
   weeklySolvedQuestionsByTopic = {},
   printVisible = false, preview = false,
 }: Props) {
-  const week = describeWeek({ grade, field, courseKeys, weeklySelectedTopics, weeklySolvedQuestionsByCourse, weeklySolvedQuestionsByTopic });
+  const week = describeWeek({ track, foreignLanguage, grade, field, courseKeys, weeklySelectedTopics, weeklySolvedQuestionsByCourse, weeklySolvedQuestionsByTopic });
   const selectedTopics = week.items;
 
   const grouped = selectedTopics.reduce<
@@ -38,6 +39,35 @@ export default function WeeklyPlanPrintView({
   }, {});
 
   const totalQuestions = weekTotals(week).target;
+
+  if (track === "LGS") return (
+    <div className={preview ? "weekly-preview" : printVisible ? "hidden print:block" : "hidden"}>
+      <article data-pdf-flow="weekly" className="space-y-3 bg-white p-6 text-sm text-slate-900 [overflow-wrap:anywhere] [&>*]:break-inside-avoid">
+        <header className="border-b border-indigo-200 pb-3">
+          <h1 className="text-xl font-bold">Haftalık Çalışma Programı · LGS</h1>
+          <p>{studentName} · {new Date().toLocaleDateString("tr-TR")} · Toplam hedef {totalQuestions} soru</p>
+        </header>
+        {Object.values(grouped).map(items => {
+          const { exam, course } = items[0];
+          const target = courseTarget(week, exam, course, weeklySolvedQuestionsByCourse);
+          return (
+            <section key={items[0].id} data-pdf-rows="" className="rounded-lg border border-slate-200 p-3">
+              <h2 className="mb-2 font-bold text-indigo-900">{exam} · {course}{target > 0 && ` · ${target} soru`}</h2>
+              {items.map(t => <div key={t.id} className="flex break-inside-avoid items-start gap-2 py-1">
+                <span className="mt-0.5 size-4 shrink-0 border border-slate-600" />
+                <span className="min-w-0 flex-1">{t.title}</span>
+                {t.target > 0 && <span>{t.target} soru</span>}
+              </div>)}
+            </section>
+          );
+        })}
+        {weeklyNote?.trim() && <section className="rounded-lg border p-3" data-pdf-rows="">
+          <h2 className="font-semibold">Öğretmen Notu</h2>
+          {weeklyNote.trim().split(/\r?\n/).map((line, i) => <p key={i}>{line || "\u00a0"}</p>)}
+        </section>}
+      </article>
+    </div>
+  );
 
   return (
     <div className={preview ? "weekly-preview" : printVisible ? "hidden print:block" : "hidden"}>

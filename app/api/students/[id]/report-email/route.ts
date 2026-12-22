@@ -3,11 +3,7 @@ import { developmentReportHtml, developmentReportSubject } from "@/lib/emails";
 import { sendMail } from "@/lib/mail";
 import connectMongo from "@/lib/mongo";
 import Student from "@/models/Student";
-import type {
-  MockExam,
-  SchoolExamEntry,
-  TopicProgress,
-} from "@/store/useStudentStore";
+import type { Student as StudentData } from "@/store/useStudentStore";
 import { normalizeSolvedQuestions, normalizeTopics } from "@/utils/student";
 import {
   clientIp,
@@ -54,20 +50,7 @@ export async function POST(
     if (expected.progressVersion!==(student.progressVersion??0) || student.parentEmail!==expected.recipient) {
       return jsonError("Rapor veya veli adresi değişti. Yenileyip tekrar kontrol edin.",409);
     }
-    const data = student.toObject({ flattenMaps: true }) as {
-      name: string;
-      grade?: string;
-      field?: string;
-      target?: string;
-      parentEmail?: string;
-      reportComment?: string;
-      courseKeys?: string[];
-      topics: TopicProgress[];
-      solvedQuestionsByCourse: Record<string, number>;
-      solvedQuestionsByTopic: Record<string, number>;
-      mockExams: MockExam[];
-      schoolGrades: SchoolExamEntry[];
-    };
+    const data = student.toObject({ flattenMaps: true }) as StudentData;
 
     const parentEmail = (data.parentEmail ?? "").trim().toLowerCase();
     if (!parentEmail) {
@@ -78,11 +61,18 @@ export async function POST(
       to: parentEmail,
       subject: developmentReportSubject(data.name),
       html: developmentReportHtml({
-        studentName: data.name, reportComment:data.reportComment,
+        studentName: data.name,
+        reportComment: data.reportComment,
+        track: data.track,
+        schoolType: data.schoolType,
+        foreignLanguage: data.foreignLanguage,
+        isReligiousExempt: data.isReligiousExempt,
+        weeklySelectedTopics: data.weeklySelectedTopics,
+        teacherName: auth.teacherName,
         grade: data.grade, courseKeys: data.courseKeys,
         field: data.field,
         target: data.target,
-        topics: normalizeTopics(data.topics),
+        topics: normalizeTopics(data.topics, data),
         solvedQuestionsByCourse: normalizeSolvedQuestions(
           data.solvedQuestionsByCourse,
         ),
@@ -91,7 +81,7 @@ export async function POST(
         ),
         mockExams: Array.isArray(data.mockExams) ? data.mockExams : [],
         schoolGrades: Array.isArray(data.schoolGrades) ? data.schoolGrades : [],
-        teacherEmail: auth.email,
+        teacherTitle: auth.teacherTitle,
       }),
       replyTo: auth.email,
     });

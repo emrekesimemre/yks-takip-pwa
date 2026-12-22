@@ -29,7 +29,8 @@ import {
 import { useStudentStore, type Student } from "@/store/useStudentStore";
 import { weeklyFlags, todayTR } from "@/utils/academic";
 import { describeWeek, weekTotals } from "@/utils/weekly";
-import { calculateExamTotalNet } from "@/utils/deneme";
+import { gradeLevels } from "@/data/examTemplates";
+import { calculateExamTotalNet, calculateExamTotals } from "@/utils/deneme";
 import { BrandIconMark } from "@/lib/brand-icon";
 import LogoutButton from "./LogoutButton";
 
@@ -111,7 +112,7 @@ export default function MobileDashboard({ loading = false, students, onAction, f
   const exams = useMemo(
     () =>
       active
-        .flatMap((student) => (student.mockExams ?? []).map((exam) => ({ student, exam })))
+        .flatMap((student) => (student.mockExams ?? []).filter(e => Boolean(e.lgs) === (student.track === "LGS")).map((exam) => ({ student, exam })))
         .sort(
           (a, b) =>
             (b.exam.addedAt ?? "").localeCompare(a.exam.addedAt ?? "") ||
@@ -245,7 +246,7 @@ export default function MobileDashboard({ loading = false, students, onAction, f
                   </p>
                 </div>
                 <span className="text-sm font-bold text-teal-700">
-                  {calculateExamTotalNet(exam).toLocaleString("tr-TR")} net
+                  {calculateExamTotalNet(exam).toLocaleString("tr-TR")}{exam.lgs && ` / ${calculateExamTotals(exam).maxTotal}`} net
                 </span>
                 <FiChevronRight className="text-slate-400" />
               </Link>
@@ -295,7 +296,7 @@ export default function MobileDashboard({ loading = false, students, onAction, f
               onChange={(value) => setGrade(value)}
               options={[
                 { value: "", label: "Tüm sınıflar" },
-                ...["9", "10", "11", "12", "mezun"].map(value => ({ value, label: formatGrade(value) })),
+                ...gradeLevels.map(value => ({ value, label: formatGrade(value) })),
               ]}
             />
           </div>

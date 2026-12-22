@@ -1,5 +1,9 @@
 "use client";
 
+import { LgsScore } from "@/components/LgsExamForm";
+import { calculateLgsResult } from "@/utils/examScoring";
+import { examSeriesKey, lgsExamLabel } from "@/utils/exam-checks";
+import { examTemplates, type StudentProfile } from "@/data/examTemplates";
 import AddMockExamModal from "@/components/AddMockExamModal";
 import ConfirmModal from "@/components/ConfirmModal";
 import MockExamReportModal from "@/components/MockExamReportModal";
@@ -81,31 +85,41 @@ export default function MockExamTab({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MockExam | null>(null);
 
-  const availableExamTypes = getDenemeExamTypesForStudent(grade, field);
+  const isLgs = student.track === "LGS";
+  const availableExamTypes = isLgs ? [] : getDenemeExamTypesForStudent(grade, field);
   for (const e of mockExams) {
-    if (!availableExamTypes.some(t=>t.type===e.type)) availableExamTypes.push({type:e.type,label:getDenemeExamTypeLabel(e.type)});
+    const type = examSeriesKey(e);
+    if (!availableExamTypes.some(t => t.type === type))
+      availableExamTypes.push({ type, label: e.lgs ? lgsExamLabel(e.lgs) : getDenemeExamTypeLabel(e.type) });
   }
   const filterOptions = [
     { key: "ALL", label: "Tümü" },
     ...availableExamTypes.map((t) => ({ key: t.type, label: t.label })),
   ];
 
+  const activeFilter = filterOptions.some(f => f.key === filterType) ? filterType : "ALL";
   const filtered =
-    filterType === "ALL"
+    activeFilter === "ALL"
       ? mockExams
-      : mockExams.filter((e) => e.type === filterType);
+      : mockExams.filter((e) => examSeriesKey(e) === activeFilter);
 
   const changes = examNetChanges(filtered);
   const sorted = [...filtered].reverse().sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   );
 
-  const currentType = sorted[0]?.type;
-  const comparable = sorted.filter(e=>e.type===currentType);
+  const lastExam = sorted[0];
+  const currentType = lastExam && examSeriesKey(lastExam);
+  const currentLabel = lastExam?.lgs ? lgsExamLabel(lastExam.lgs) : getDenemeExamTypeLabel(currentType ?? "");
+  const comparable = sorted.filter(e => examSeriesKey(e) === currentType);
   const trend = getExamTrend([...comparable].reverse());
   const courseAnalysis = analyzeByCourse(comparable);
   const weakestCourses = getWeakestCourses(courseAnalysis);
-  const maxTrendNet = Math.max(...trend.map((t) => t.net), 1);
+  const lastResult = lastExam?.lgs && calculateLgsResult(lastExam.courses, lastExam.lgs);
+  const maxTrendNet = lastResult?.totalQuestions ?? Math.max(...trend.map((t) => t.net), 1);
+  const ratio = examTemplates.LGS.wrongToCorrectRatio;
+  const baseline = 100 * ratio / (ratio + 1);
+  const scale = lastResult ? ` / ${maxTrendNet}` : "";
 
   const avgNet =
     trend.length > 0
@@ -113,7 +127,6 @@ export default function MockExamTab({
         10
       : 0;
 
-  const lastExam = sorted[0];
   const lastNet = lastExam ? calculateExamTotalNet(lastExam) : null;
 
   const handleDeleteClick = (exam: MockExam, e: React.MouseEvent) => {
@@ -137,12 +150,18 @@ export default function MockExamTab({
     setEditingExam(null);
   };
 
-  const handleSaveExam = (exam: MockExam) =>
-    editingExam ? onUpdateExam(exam) : onAddExam(exam);
+  const handleSaveExam = async (exam: MockExam) => {
+    const saved = await (editingExam ? onUpdateExam(exam) : onAddExam(exam));
+    if (saved && exam.lgs) {
+      setExpandedId(exam.id);
+      setFilterType(examSeriesKey(exam));
+    }
+    return saved;
+  };
 
   const handleSaveFromUploadModal = async (exam: MockExam, planIds?: string[]) => {
     const saved = await onAddExam(exam, planIds);
-    if (saved) {setExpandedId(exam.id);setFilterType(exam.type);}
+    if (saved) {setExpandedId(exam.id);setFilterType(examSeriesKey(exam));}
     return saved;
   };
 
@@ -174,7 +193,7 @@ export default function MockExamTab({
             <FiCamera className="text-base" />
             <span>Karneden Tara (AI)</span>
           </motion.button>
-          {mockExams.length > 0 && (
+          {!isLgs && mockExams.length > 0 && (
             <button
               type="button"
               onClick={() => setIsReportModalOpen(true)}
@@ -202,10 +221,10 @@ export default function MockExamTab({
         <SummaryCard label="Toplam Deneme" value={String(filtered.length)} />
         <SummaryCard
           label="Son Deneme Neti"
-          value={lastNet !== null ? formatNet(lastNet) : "—"}
+          value={lastNet !== null ? formatNet(lastNet) + scale : "—"}
           accent
         />
-        <SummaryCard label={currentType?getDenemeExamTypeLabel(currentType)+" ortalama net":"Ortalama net"} value={trend.length?formatNet(avgNet):"—"} />
+        <SummaryCard label={currentType?currentLabel+" ortalama net":"Ortalama net"} value={trend.length?formatNet(avgNet) + scale:"—"} />
         <SummaryCard
           label={
             weakestCourses.length > 1 ? "En düşük doğru oranları" : "En düşük doğru oranı"
@@ -222,6 +241,8 @@ export default function MockExamTab({
           }
         />
       </div>
+
+      {lastResult && <LgsScore result={lastResult} />}
 
       {/* Son Deneme Konu Özeti */}
       {((lastExam?.topics && lastExam.topics.length > 0) ||
@@ -274,7 +295,7 @@ export default function MockExamTab({
               key={f.key}
               onClick={() => setFilterType(f.key)}
               className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                filterType === f.key
+                activeFilter === f.key
                   ? "bg-white text-blue-700 shadow-sm"
                   : "text-slate-500 hover:text-slate-700"
               }`}
@@ -299,7 +320,7 @@ export default function MockExamTab({
           {/* Net trendi */}
           <section className="bg-gradient-to-br from-slate-50 to-blue-50/30 rounded-xl p-5 border border-slate-100">
             <h3 className="text-sm font-bold text-slate-700 mb-4">
-              Net Gelişim Grafiği
+              Net Gelişim Grafiği{lastResult && ` · ${currentLabel} · Tavan ${maxTrendNet} net`}
             </h3>
             <div className="flex items-end gap-2 md:h-32 md:overflow-x-auto max-md:flex-wrap pb-1">
               {trend.map((t, i) => (
@@ -311,7 +332,16 @@ export default function MockExamTab({
                   <span className="text-xs font-bold text-blue-600">
                     {formatNet(t.net)}
                   </span>
-                  <motion.div
+                  {lastResult ? (
+                    <div className="relative h-20 w-10 border-t border-dashed border-indigo-300">
+                      <div className="absolute inset-x-0 border-t border-slate-300" style={{ top: baseline + "%" }} />
+                      <div className={`absolute inset-x-0 ${t.net < 0 ? "bg-rose-500 rounded-b" : "bg-indigo-500 rounded-t"}`}
+                        style={{
+                          height: Math.abs(t.net) / maxTrendNet * baseline + "%",
+                          ...(t.net < 0 ? { top: baseline + "%" } : { bottom: 100 - baseline + "%" }),
+                        }} />
+                    </div>
+                  ) : <motion.div
                     initial={{ height: 0 }}
                     animate={{
                       height: Math.max(3, (t.net / maxTrendNet) * 78),
@@ -322,7 +352,7 @@ export default function MockExamTab({
                       ease: "easeOut",
                     }}
                     className="w-10 bg-gradient-to-t from-blue-600 to-indigo-400 rounded-t-lg min-h-[8px]"
-                  />
+                  />}
                   <span className="text-[10px] text-slate-400 text-center leading-tight max-w-[48px] truncate">
                     {new Date(t.date).toLocaleDateString("tr-TR", {
                       day: "numeric",
@@ -412,7 +442,7 @@ export default function MockExamTab({
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-1">
                               <span className="text-xs font-bold px-2 py-0.5 rounded shrink-0 bg-blue-100 text-blue-700">
-                                {getDenemeExamTypeLabel(exam.type)}
+                                {exam.lgs ? lgsExamLabel(exam.lgs) : getDenemeExamTypeLabel(exam.type)}
                               </span>
                               <span className="text-xs text-slate-400">
                                 {formatDate(exam.date)}
@@ -439,7 +469,7 @@ export default function MockExamTab({
                           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 self-center">
                             <div className="text-right">
                               <p className="text-base sm:text-lg font-bold text-blue-600 leading-tight">
-                                {formatNet(totalNet)} net
+                                {formatNet(totalNet)}{exam.lgs && ` / ${totals.maxTotal}`} net
                               </p>
                               {delta !== undefined && (
                                 <span
@@ -503,6 +533,7 @@ export default function MockExamTab({
 
                     {isExpanded && (
                       <div className="border-t border-slate-100 p-4 bg-slate-50 space-y-3">
+                        {exam.lgs && exam !== lastExam && <LgsScore result={calculateLgsResult(exam.courses, exam.lgs)} />}
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
                           <MiniStat
                             label="Doğru"
@@ -533,7 +564,8 @@ export default function MockExamTab({
 
                         <div className="space-y-2">
                           {getEffectiveExamCourses(exam).map((c) => {
-                            const def = (c.courseName &&
+                            const def = (exam.lgs && examTemplates.LGS.subjects.find(s => s.key === c.courseKey)) ||
+                              (c.courseName &&
                               getDenemeCourseDefByName(
                                 exam.type,
                                 c.courseName,
@@ -551,11 +583,11 @@ export default function MockExamTab({
                                     : 20,
                               };
                             const displayName = c.courseName || def.name;
-                            const maxQ =
+                            const maxQ = exam.lgs ? def.maxQuestions :
                               c.correct + c.wrong + c.empty ||
                               def.maxQuestions ||
                               20;
-                            const net = calculateCourseNet(c);
+                            const net = calculateCourseNet(c, exam.lgs ? "LGS" : "YKS");
                             const segments = getProgressSegments(
                               c.correct,
                               c.wrong,
@@ -609,7 +641,7 @@ export default function MockExamTab({
                         {((exam.topics && exam.topics.length > 0) ||
                           (exam.wrongTopics &&
                             exam.wrongTopics.length > 0)) && (
-                          <ExamTopicAnalysis examType={exam.type} courseKeys={student.courseKeys}
+                          <ExamTopicAnalysis profile={student} examType={exam.type} courseKeys={student.courseKeys}
                             topics={
                               exam.topics && exam.topics.length > 0
                                 ? exam.topics
@@ -633,7 +665,7 @@ export default function MockExamTab({
 
       {(isUploadModalOpen || openScan) && <UploadMockExamModal student={student}
         onClose={() => { setIsUploadModalOpen(false); onScanClose?.(); }} onSave={handleSaveFromUploadModal}/>}
-      <AddMockExamModal courseKeys={student.courseKeys}
+      <AddMockExamModal student={student} courseKeys={student.courseKeys}
         isOpen={isModalOpen}
         grade={grade}
         field={field}
@@ -739,14 +771,14 @@ function MiniStat({
   );
 }
 
-function ExamTopicAnalysis({ examType,courseKeys,
+function ExamTopicAnalysis({ profile, examType,courseKeys,
   topics,
   weeklySelectedTopics,
   onAddTopicsToPlan,
   grade,
   field,
 }: {
-  examType: string; courseKeys?: string[];
+  profile: StudentProfile; examType: string; courseKeys?: string[];
   topics: Array<{
     courseKey?: string;
     courseName?: string;
@@ -784,7 +816,7 @@ function ExamTopicAnalysis({ examType,courseKeys,
       t.topicName,
       t.courseName || t.courseKey,
       grade,
-      field, examType, courseKeys,
+      field, examType, courseKeys, profile,
     );
     if (match) {
       return {

@@ -23,3 +23,9 @@ export function formatTeacherLabel(email: string, name?: string | null): string 
   const localPart = email.split("@")[0] ?? email;
   return localPart.replaceAll(".", " ");
 }
+
+/** Public report label. Never derive a name from an account address. */
+export function coachSignature(name?: string | null, title?: string | null) {
+  const parts = [name, title].map(value => value?.trim()).filter(value => value && !value.includes("@"));
+  return parts.join(" · ") || "Koç";
+}

@@ -9,7 +9,9 @@ const api = load("lib/api", {
   "next/server": server,
   mongoose: { isValidObjectId },
 });
-const payload = load("lib/student-payload", { zod: { z } });
+const payload = load("lib/student-payload", {
+  zod: { z }, "@/data/examTemplates": load("data/examTemplates", {}),
+});
 const id = "000000000000000000000001";
 const email = "teacher@example.invalid";
 const approval = {

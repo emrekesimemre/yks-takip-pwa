@@ -57,7 +57,7 @@ export const authOptions: NextAuthOptions = {
       return !!staffId && await canSignIn(email);
     },
     async jwt({ token, user }) {
-      const email = (user?.email ?? token.email)?.toLowerCase();
+      const email = (user?.email ?? token.email)?.trim().toLowerCase();
       if (email) {
         // Recheck existing test sessions when the flag or roles change.
         const isTestTeacher = devTeachers.some(t => t.email === email);

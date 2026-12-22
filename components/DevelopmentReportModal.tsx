@@ -5,6 +5,8 @@ import FieldSelect from "@/components/ui/FieldSelect";
 import { useAndroidBack } from "@/components/ui/useAndroidBack";
 
 import { useConfirm } from "@/components/ConfirmProvider";
+import { examSeriesKey } from "@/utils/exam-checks";
+import { lgsReportDraft, schoolPlanCourses } from "@/utils/lgs-report";
 import { insights } from "@/utils/exam-insights";
 import { getDenemeExamTypeLabel } from "@/data/denemeCourses";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -102,12 +104,15 @@ function DevelopmentReportBody({
   const [draft, setDraft] = useState<string | null>(null);
   const [savingComment, setSavingComment] = useState(false);
   const suggestion = useMemo(() => {
+    if (student.track === "LGS") return lgsReportDraft(student.mockExams);
     const latest = student.mockExams.reduce<MockExam | undefined>((last, exam) => {
-      if (examFilter !== "ALL" && exam.type !== examFilter) return last;
+      if (exam.lgs) return last;
+      if (examFilter !== "ALL" && examSeriesKey(exam) !== examFilter) return last;
       return !last || exam.date >= last.date ? exam : last;
     }, undefined);
     if (!latest) return "";
-    return getDenemeExamTypeLabel(latest.type) + " · " + insights(student, latest.type).comment;
+    const label = getDenemeExamTypeLabel(latest.type);
+    return label + " · " + insights(student, examSeriesKey(latest)).comment;
   }, [student, examFilter]);
   const text = draft ?? (student.reportComment || suggestion);
 
@@ -129,6 +134,23 @@ function DevelopmentReportBody({
   const [isUpdatingLink, setIsUpdatingLink] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isProcessingPdf, setIsProcessingPdf] = useState(false);
+  const [signature, setSignature] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/profile?signature=1", { cache: "no-store", signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!controller.signal.aborted) setSignature(data.signature || "Koç");
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setSignature("Koç");
+        toast.error("İmza alınamadı. Raporda “Koç” yazacak.");
+      });
+    return () => controller.abort();
+  }, []);
+  const pdfDisabled = isProcessingPdf || signature === null;
   const [copiedLink, setCopiedLink] = useState(false);
 
   const handlePrint = () => {
@@ -199,7 +221,7 @@ function DevelopmentReportBody({
         studentName,
       );
 
-      // 2. Mobil Cihaz / PWA (iPhone / Android) -> Doğrudan WhatsApp paylaşım menüsünü açar
+      // Mobil paylaşım hedefini kullanıcı seçer.
       if (isAndroidApp()) return await androidPdf(file, "share");
       const isMobileDevice =
         typeof navigator !== "undefined" &&
@@ -207,6 +229,7 @@ function DevelopmentReportBody({
 
       const canShareFile =
         isMobileDevice &&
+        typeof navigator.share === "function" &&
         Boolean(navigator.canShare) &&
         Boolean(navigator.canShare({ files: [file] }));
 
@@ -216,7 +239,7 @@ function DevelopmentReportBody({
           title: `${studentName} Gelişim Raporu`,
           text: `Sayın Velimiz, öğrencimiz ${studentName} için hazırlanan güncel gelişim raporu PDF olarak ektedir.`,
         });
-        toast.success("Rapor WhatsApp ile paylaşıldı!");
+        toast.success("PDF paylaşım menüsüne aktarıldı.");
         return;
       }
 
@@ -227,7 +250,7 @@ function DevelopmentReportBody({
       window.open(whatsappUrl, "_blank", "noopener,noreferrer");
 
       toast.success(
-        "PDF indirildi ve WhatsApp Web açıldı! İndirilen dosyayı sohbete sürükleyip veya ataç simgesinden ekleyerek gönderebilirsiniz.",
+        "PDF indirildi. WhatsApp Web açılmazsa tarayıcınızdan açıp dosyayı sohbete ekleyin.",
         { duration: 8000 },
       );
     } catch (err) {
@@ -337,7 +360,7 @@ function DevelopmentReportBody({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => void handleDownloadPdf()}
-                disabled={isProcessingPdf}
+                disabled={pdfDisabled}
                 className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700 active:scale-95 transition-all shadow-sm cursor-pointer disabled:opacity-60"
                 title="Raporu PDF dosyası olarak bilgisayarınıza indirin"
               >
@@ -345,7 +368,7 @@ function DevelopmentReportBody({
                 PDF İndir
               </button>
               <button
-                onClick={handlePrint}
+                onClick={handlePrint} disabled={pdfDisabled}
                 className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 bg-slate-100 text-slate-700 text-sm font-semibold rounded-xl hover:bg-slate-200 active:scale-95 transition-all cursor-pointer"
                 title="Yazdır"
               >
@@ -413,7 +436,7 @@ function DevelopmentReportBody({
               <button
                 type="button"
                 onClick={() => void handleWhatsAppSendPdf()}
-                disabled={isProcessingPdf}
+                disabled={pdfDisabled}
                 className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-3.5 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700 active:scale-95 transition-all disabled:opacity-60 cursor-pointer shadow-sm"
                 title="Raporu PDF dosyası olarak WhatsApp veya diğer uygulamalarla paylaş"
               >
@@ -459,7 +482,7 @@ function DevelopmentReportBody({
               <button
                 type="button"
                 onClick={() => void handleDownloadPdf()}
-                disabled={isProcessingPdf}
+                disabled={pdfDisabled}
                 className="sm:hidden inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 active:scale-95 transition-all shadow-sm cursor-pointer disabled:opacity-60 shrink-0"
                 title="PDF İndir"
               >
@@ -469,7 +492,7 @@ function DevelopmentReportBody({
 
               <button
                 type="button"
-                onClick={handlePrint}
+                onClick={handlePrint} disabled={pdfDisabled}
                 className="sm:hidden inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white text-slate-700 border border-slate-200 text-xs font-medium rounded-xl hover:bg-slate-100 active:scale-95 transition-all shadow-2xs cursor-pointer shrink-0"
                 title="Yazdır"
               >
@@ -502,7 +525,9 @@ function DevelopmentReportBody({
         ) : null}
 
         <div ref={reportRef} className="development-report bg-white">
-          <DevelopmentReportView reportComment={student.reportComment}
+          <DevelopmentReportView signature={signature ?? undefined} reportComment={student.reportComment}
+            track={student.track} foreignLanguage={student.foreignLanguage}
+            schoolCourses={schoolPlanCourses(student.weeklySelectedTopics)}
             courseKeys={student.courseKeys}
             studentName={studentName}
             grade={grade}

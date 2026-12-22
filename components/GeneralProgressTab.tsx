@@ -2,15 +2,14 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { getCurriculumForStudent } from "@/data/subjects";
+import type { StudentProfile } from "@/data/examTemplates";
 import type {
   CourseSolvedQuestions,
   TopicProgress,
 } from "@/store/useStudentStore";
 import {
   getCourseKey,
-  getCourseProgress,
-  getCourseSolvedCount,
+  getProfileCurriculum,
   getCourseGeneralSolvedCount,
   getTopicSolvedCount,
 } from "@/utils/curriculum";
@@ -21,6 +20,7 @@ import ExtraTopicProgress from "@/components/ExtraTopicProgress";
 import type { describeWeek } from "@/utils/weekly";
 
 type Props = {
+  profile: StudentProfile;
   week: ReturnType<typeof describeWeek>;
   onUpdateActual: (id: string, count: number) => void;
   courseKeys?: string[];
@@ -39,7 +39,7 @@ type Props = {
 };
 
 export default function GeneralProgressTab({
-  courseKeys, grade,
+  profile, courseKeys, grade,
   field,
   topics,
   solvedQuestionsByCourse,
@@ -51,7 +51,7 @@ export default function GeneralProgressTab({
   onUpdateTopicSolvedQuestions,
 }: Props) {
   const weeklyItems = new Map(week.items.map((item) => [item.id, item]));
-  const studentCurriculum = getCurriculumForStudent(grade, field, courseKeys);
+  const studentCurriculum = getProfileCurriculum({ ...profile, grade, field, courseKeys });
   const curriculumIds = new Set(
     Object.values(studentCurriculum).flatMap((courses) =>
       Object.values(courses).flatMap((items) => items.map((item) => item.id)),
@@ -78,7 +78,7 @@ export default function GeneralProgressTab({
   const activeCurriculum =
     studentCurriculum[activeExam] ?? Object.values(studentCurriculum)[0] ?? {};
   const query = searchTerm.trim().toLowerCase();
-  const extraTopics = week.items.filter(
+  const extraTopics = profile.track === "LGS" ? [] : week.items.filter(
     (item) => !curriculumIds.has(item.id) && item.title.toLowerCase().includes(query),
   );
   const hasSearchMatches =
@@ -135,25 +135,16 @@ export default function GeneralProgressTab({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {Object.entries(activeCurriculum).map(
             ([courseName, courseTopics], idx) => {
-              const progress = getCourseProgress(
-                activeExam,
-                courseName,
-                topics,
-                grade,
-                field, courseKeys,
-              );
-              const solvedCount = getCourseSolvedCount(
-                solvedQuestionsByCourse,
-                activeExam,
-                courseName,
-                solvedQuestionsByTopic,
-                grade,
-                field, courseKeys,
-              );
+              const completed = courseTopics.filter(t => getTopicProgress(t.id)).length;
+              const total = courseTopics.length;
+              const progress = { completed, total, percentage: total ? Math.round(100 * completed / total) : 0 };
               const generalSolved = getCourseGeneralSolvedCount(
                 solvedQuestionsByCourse,
                 activeExam,
                 courseName,
+              );
+              const solvedCount = courseTopics.reduce(
+                (sum, t) => sum + getTopicSolvedCount(solvedQuestionsByTopic, t.id), generalSolved,
               );
               const key = getCourseKey(activeExam, courseName);
               const open = !!query || expanded === key;
@@ -164,6 +155,12 @@ export default function GeneralProgressTab({
                 : courseTopics;
 
               if (query && visibleTopics.length === 0) return null;
+              if (profile.track === "LGS" && !total) return (
+                <div key={key} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+                  <h3 className="font-bold">{courseName}</h3>
+                  <p className="mt-2 text-sm text-slate-600">Bu yabancı dil için hazır konu listesi tanımlı değil; deneme netleri ders bazlı takip edilir.</p>
+                </div>
+              );
 
               return (
                 <motion.div

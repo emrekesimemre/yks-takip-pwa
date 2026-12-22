@@ -2,7 +2,8 @@ import type { Student, MockExam } from "@/store/useStudentStore";
 import { calculateExamTotalNet, formatNet } from "./deneme";
 import { todayTR } from "./academic";
 import { weeklyKey } from "./weekly";
-import { getStudentTopics } from "./curriculum";
+import { examSeriesKey } from "@/utils/exam-checks";
+import { getProfileTopics } from "./curriculum";
 
 type Result = {
   exam: MockExam;
@@ -16,11 +17,11 @@ const rate = (r: Result) =>
 
 export function insights(student: Student, type: string) {
   const exams = student.mockExams
-    .filter((e) => e.type === type)
+    .filter((e) => examSeriesKey(e) === type)
     .sort((a, b) => b.date.localeCompare(a.date));
   const recent = exams.slice(0, 5);
   const active = new Map(
-    getStudentTopics(student.grade, student.field, student.courseKeys).map(
+    getProfileTopics(student).map(
       (t) => [t.id, t],
     ),
   );

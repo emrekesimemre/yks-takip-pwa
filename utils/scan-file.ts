@@ -6,11 +6,11 @@ export async function prepareScanFile(file: File): Promise<File> {
     if (file.size > limit) throw new Error("PDF en fazla 4 MB olabilir.");
     return file;
   }
-  if (!["image/jpeg", "image/png"].includes(file.type)) {
-    throw new Error("JPG, PNG veya PDF seçin.");
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    throw new Error("JPG, PNG, WEBP veya PDF seçin.");
   }
   const bitmap = await createImageBitmap(file).catch(() => {
-    throw new Error("Fotoğraf okunamadı. Başka bir JPG veya PNG seçin.");
+    throw new Error("Fotoğraf okunamadı. Başka bir JPG, PNG veya WEBP seçin.");
   });
   const canvas = document.createElement("canvas");
   try {

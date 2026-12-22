@@ -22,6 +22,7 @@ import WeeklyPlanTab from "@/components/WeeklyPlanTab";
 import WeeklyPlanPrintView from "@/components/WeeklyPlanPrintView";
 import DevelopmentReportModal from "@/components/DevelopmentReportModal";
 import MockExamTab from "@/components/MockExamTab";
+import LgsSchoolGrades from "@/components/LgsSchoolGrades";
 import SchoolGradesTab from "@/components/SchoolGradesTab";
 import ConfirmModal from "@/components/ConfirmModal";
 import AddStudentModal from "@/components/AddStudentModal";
@@ -45,7 +46,7 @@ import {
   FiFileText,
 } from "react-icons/fi";
 
-import { weekTotals, describeWeek, topicTotalUpdate, weeklyAnswerUpdate, weeklyKey } from "@/utils/weekly";
+import { weekTotals, describeWeek, removeSchoolAssignments, topicTotalUpdate, weeklyAnswerUpdate, weeklyKey } from "@/utils/weekly";
 import StudentTools from "@/components/StudentTools";
 import { changeStudent, deleteStudent, saveProgress, waitForSaves, type ProgressUpdate } from "@/utils/student-saves";
 
@@ -143,7 +144,7 @@ export default function StudentDetailClient({
         setCurrentStudent({
           ...data,
           notes: data.notes ?? "",
-          topics: normalizeTopics(data.topics),
+          topics: normalizeTopics(data.topics, data),
           weeklySelectedTopics: data.weeklySelectedTopics ?? [],
           solvedQuestionsByCourse: normalizeSolvedQuestions(
             data.solvedQuestionsByCourse,
@@ -332,6 +333,17 @@ export default function StudentDetailClient({
     [persistUpdate],
   );
 
+  const handleActual = (id: string, value: number) => {
+    const student = useStudentStore.getState().currentStudent;
+    if (!student) return;
+    const updates = weeklyAnswerUpdate(student, id, value);
+    if (updates.solvedQuestionsByTopic[weeklyKey(id)] > 100_000) {
+      toast.error("Konunun toplam soru sayısı 100.000’i aşamaz.");
+      return;
+    }
+    void persistUpdate(updates);
+  };
+
   const handleResetWeeklyPlan = useCallback(async () => {
     const updates: ProgressUpdate = {
       weeklyNote: "",
@@ -427,7 +439,7 @@ export default function StudentDetailClient({
   const overallProgress = getOverallProgress(
     currentStudent.topics,
     currentStudent.grade,
-    currentStudent.field, currentStudent.courseKeys,
+    currentStudent.field, currentStudent.courseKeys, currentStudent,
   );
   const week = describeWeek(currentStudent);
   const { actual, target, percent } = weekTotals(week);
@@ -460,6 +472,7 @@ export default function StudentDetailClient({
     circumference - (overallProgress / 100) * circumference;
 
   const gradeBadgeText = (() => {
+    if (currentStudent.track === "LGS") return "8. Sınıf (LGS)";
     const g = currentStudent.grade || "12";
     const fieldMap: Record<string, string> = {
       sayisal: "SAY",
@@ -691,22 +704,13 @@ export default function StudentDetailClient({
                 {activeTab === "meetings" ? (
                   <StudentTools student={currentStudent} disabled={isSaving || isDeleting} meetingsOnly />
                 ) : activeTab === "progress" ? (
-                  <GeneralProgressTab
+                  <GeneralProgressTab profile={currentStudent}
                     courseKeys={currentStudent.courseKeys}
                     grade={currentStudent.grade}
                     field={currentStudent.field}
                     topics={currentStudent.topics}
                     week={week}
-                    onUpdateActual={(id, value) => {
-                      const student = useStudentStore.getState().currentStudent;
-                      if (!student) return;
-                      const updates = weeklyAnswerUpdate(student, id, value);
-                      if (updates.solvedQuestionsByTopic[weeklyKey(id)] > 100_000) {
-                        toast.error("Konunun toplam soru sayısı 100.000’i aşamaz.");
-                        return;
-                      }
-                      void persistUpdate(updates);
-                    }}
+                    onUpdateActual={handleActual}
                     solvedQuestionsByCourse={solvedQuestions}
                     solvedQuestionsByTopic={solvedQuestionsByTopic}
                     onToggleCompletion={handleToggleCompletion}
@@ -717,6 +721,9 @@ export default function StudentDetailClient({
                   />
                 ) : activeTab === "weekly" ? (
                   <WeeklyPlanTab
+                    student={currentStudent}
+                    onSavePreferences={persistUpdate}
+                    onUpdateActual={handleActual}
                     weeklyNote={currentStudent.weeklyNote}
                     onSaveNote={(weeklyNote) => void persistUpdate({ weeklyNote })}
                     deadline={currentStudent.deadline}
@@ -728,6 +735,10 @@ export default function StudentDetailClient({
                     weeklySolvedQuestionsByCourse={weeklySolvedQuestions}
                     weeklySolvedQuestionsByTopic={weeklySolvedQuestionsByTopic}
                     onToggleWeeklySelection={handleToggleWeeklySelection}
+                    onRemoveSchoolAssignments={ids => {
+                      const student = useStudentStore.getState().currentStudent;
+                      if (student?.track === "LGS") void persistUpdate(removeSchoolAssignments(student, ids));
+                    }}
                     onUpdateWeeklyTopicSolvedQuestions={
                       handleUpdateWeeklyTopicSolvedQuestions
                     }
@@ -735,6 +746,9 @@ export default function StudentDetailClient({
                     onResetWeeklyPlan={() => setShowResetConfirm(true)}
                   />
                 ) : activeTab === "school" ? (
+                  currentStudent.track === "LGS" ?
+                  <LgsSchoolGrades student={currentStudent} entries={currentStudent.schoolGrades}
+                    onSave={handleSaveSchoolGrades} disabled={isSaving} /> :
                   <SchoolGradesTab
                     grade={currentStudent.grade}
                     schoolGrades={currentStudent.schoolGrades}
@@ -748,7 +762,7 @@ export default function StudentDetailClient({
                     target={currentStudent.target}
                     grade={currentStudent.grade}
                     field={currentStudent.field}
-                    mockExams={mockExams}
+                    mockExams={mockExams.filter(e => Boolean(e.lgs) === (currentStudent.track === "LGS"))}
                     weeklySelectedTopics={weeklySelected}
                     onAddTopicsToPlan={handleAddTopicsToPlan}
                     onAddExam={handleAddMockExam}
@@ -765,6 +779,8 @@ export default function StudentDetailClient({
       {pdfOpen && <WeeklyPdfDialog student={currentStudent} onClose={() => setPdfOpen(false)}
         onPrint={() => { setPdfOpen(false); printWeek(); }} />}
       <WeeklyPlanPrintView
+        track={currentStudent.track}
+        foreignLanguage={currentStudent.foreignLanguage}
         weeklyNote={currentStudent.weeklyNote}
         courseKeys={currentStudent.courseKeys}
         grade={currentStudent.grade}

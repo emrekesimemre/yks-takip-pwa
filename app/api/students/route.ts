@@ -5,7 +5,7 @@ import { requireTeacherSession } from "@/lib/api-auth";
 import { parseOptionalEmail } from "@/lib/mail";
 import connectMongo from "@/lib/mongo";
 import Student from "@/models/Student";
-import { getCurriculumForStudent } from "@/data/subjects";
+import { getProfileCurriculum } from "@/utils/curriculum";
 import { createStudentSchema, zodErrorMessage } from "@/lib/student-payload";
 
 export async function POST(req: Request) {
@@ -27,10 +27,7 @@ export async function POST(req: Request) {
       return jsonError("Geçerli bir veli e-postası girin.", 400);
     }
 
-    const studentCurriculum = getCurriculumForStudent(
-      parsed.data.grade,
-      parsed.data.field,
-    );
+    const studentCurriculum = getProfileCurriculum(parsed.data);
     const initialTopics: { id: string; isCompleted: boolean }[] = [];
     Object.values(studentCurriculum).forEach((courses) => {
       Object.values(courses).forEach((topicList) => {
@@ -41,13 +38,8 @@ export async function POST(req: Request) {
     });
 
     const data = {
-      name: parsed.data.name,
-      grade: parsed.data.grade,
-      field: parsed.data.field,
-      target: parsed.data.target,
+      ...parsed.data,
       parentEmail,
-      parentPhone: parsed.data.parentPhone ?? "",
-      notes: parsed.data.notes,
       teacherId: auth.teacherId,
       teacherEmail: auth.email,
       topics: initialTopics,

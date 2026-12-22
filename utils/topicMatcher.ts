@@ -1,4 +1,5 @@
-import { getCurriculumForStudent } from "@/data/subjects";
+import { getProfileCurriculum } from "@/utils/curriculum";
+import { findLgsExamSubject, type StudentProfile } from "@/data/examTemplates";
 
 function normalize(text: string): string {
   return text
@@ -14,6 +15,12 @@ function normalize(text: string): string {
     .trim();
 }
 
+// Older exam reports can still use the abbreviated unit titles.
+const lgsTitleAliases = new Map([
+  ["LGS-Inkilap-uyanis", normalize("Millî Uyanış")],
+  ["LGS-Inkilap-istiklal", normalize("Ya İstiklal Ya Ölüm")],
+]);
+
 export type TopicMatchResult = {
   id: string;
   title: string;
@@ -28,13 +35,16 @@ export function findCurriculumMatch(
   field?: string,
   examType?: string,
   courseKeys?: string[],
+  profile?: StudentProfile,
 ): TopicMatchResult | null {
   const target = normalize(topicName);
-  const hint = normalize(courseHint ?? "");
+  const track = profile?.track ?? (examType === "LGS" ? "LGS" : "YKS");
+  const alias = track === "LGS" && courseHint ? findLgsExamSubject(courseHint) : undefined;
+  const hint = normalize(alias?.name ?? courseHint ?? "");
   if (!target || !hint) return null;
   const hits: TopicMatchResult[] = [];
   for (const [section, courses] of Object.entries(
-    getCurriculumForStudent(grade, field, courseKeys),
+    getProfileCurriculum({ ...profile, track, grade, field, courseKeys }),
   )) {
     if (
       examType &&
@@ -50,7 +60,7 @@ export function findCurriculumMatch(
       )
         continue;
       for (const { id, title } of list) {
-        if (normalize(title) === target)
+        if (normalize(title) === target || (track === "LGS" && lgsTitleAliases.get(id) === target))
           hits.push({ id, title, courseName, examSection: section });
       }
     }

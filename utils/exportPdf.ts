@@ -1,6 +1,48 @@
 import jsPDF from "jspdf";
 import { toPng } from "html-to-image";
 
+// Only LGS reports opt into row-aware pagination. Measure the actual A4 clone
+// after fonts load and capture each page separately to keep tall reports sharp.
+async function renderFlow(pdf: jsPDF, paper: HTMLElement, flow: HTMLElement) {
+  const width = pdf.internal.pageSize.getWidth();
+  const height = pdf.internal.pageSize.getHeight();
+  const maxHeight = Math.floor(paper.offsetWidth * height / width);
+  const blocks = Array.from(flow.children);
+  flow.replaceChildren();
+  let pages = 0;
+  async function flush() {
+    if (!flow.childElementCount) return;
+    const png = await toPng(paper, { pixelRatio: 2, backgroundColor: "#fff", cacheBust: true });
+    if (pages++) pdf.addPage();
+    const scale = Math.min(width / paper.offsetWidth, height / paper.scrollHeight);
+    pdf.addImage(png, "PNG", 0, 0, paper.offsetWidth * scale, paper.scrollHeight * scale, undefined, "FAST");
+    flow.replaceChildren();
+  }
+
+  for (const block of blocks) {
+    // A long school summary or homework list can span many pages. Repeat
+    // its heading and keep at least one row with it on each page.
+    const rows = block.hasAttribute("data-pdf-rows") ? Array.from(block.children).slice(1) : [];
+    const heading = block.firstElementChild;
+    if (rows.length && heading) block.replaceChildren(heading, rows[0]);
+    flow.appendChild(block);
+    if (paper.scrollHeight > maxHeight && flow.childElementCount > 1) {
+      block.remove();
+      await flush();
+      flow.appendChild(block);
+    }
+    for (const row of rows.slice(1)) {
+      block.appendChild(row);
+      if (paper.scrollHeight <= maxHeight) continue;
+      row.remove();
+      await flush();
+      block.replaceChildren(heading!, row);
+      flow.appendChild(block);
+    }
+  }
+  await flush();
+}
+
 export async function generateReportPdfBlob(
   element: HTMLElement,
   studentName: string,
@@ -16,30 +58,45 @@ export async function generateReportPdfBlob(
   paper.classList.add("pdf-paper");
   host.appendChild(paper);
   document.body.appendChild(host);
-  let imgData: string;
+  const pdf = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: "a4",
+  });
+
   try {
     await document.fonts.ready;
-    imgData = await toPng(paper, {
-      quality: 0.95,
-      pixelRatio: Math.min(2, 15000 / Math.max(1, paper.scrollHeight)),
-      backgroundColor: "#ffffff",
-      cacheBust: true,
-    });
+    const flow = paper.matches("[data-pdf-flow]") ? paper : paper.querySelector<HTMLElement>("[data-pdf-flow]");
+    if (flow) await renderFlow(pdf, paper, flow);
+    else await renderLegacyReport(pdf, paper);
   } finally {
     host.remove();
   }
 
+  const safeName = studentName
+    .replace(/[^a-zA-Z0-9çÇğĞıİöÖşŞüÜ\s_-]/g, "")
+    .trim()
+    .replace(/\s+/g, "_");
+  const fileName = `${safeName || "Ogrenci"}_${suffix}.pdf`;
+
+  const blob = pdf.output("blob");
+  const file = new File([blob], fileName, { type: "application/pdf" });
+
+  return { blob, file };
+}
+
+async function renderLegacyReport(pdf: jsPDF, paper: HTMLElement) {
+  const imgData = await toPng(paper, {
+    quality: 0.95,
+    pixelRatio: Math.min(2, 15000 / Math.max(1, paper.scrollHeight)),
+    backgroundColor: "#ffffff",
+    cacheBust: true,
+  });
   const img = new Image();
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
     img.onerror = (e) => reject(e);
     img.src = imgData;
-  });
-
-  const pdf = new jsPDF({
-    orientation: "portrait",
-    unit: "mm",
-    format: "a4",
   });
 
   const pdfWidth = pdf.internal.pageSize.getWidth(); // 210mm
@@ -62,17 +119,6 @@ export async function generateReportPdfBlob(
     pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight, undefined, "FAST");
     heightLeft -= pdfHeight;
   }
-
-  const safeName = studentName
-    .replace(/[^a-zA-Z0-9çÇğĞıİöÖşŞüÜ\s_-]/g, "")
-    .trim()
-    .replace(/\s+/g, "_");
-  const fileName = `${safeName || "Ogrenci"}_${suffix}.pdf`;
-
-  const blob = pdf.output("blob");
-  const file = new File([blob], fileName, { type: "application/pdf" });
-
-  return { blob, file };
 }
 
 export function downloadPdfBlob(blob: Blob, fileName: string) {

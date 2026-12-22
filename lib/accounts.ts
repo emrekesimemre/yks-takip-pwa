@@ -10,7 +10,7 @@ import Staff from "@/models/Staff";
 import Student from "@/models/Student";
 import { nextScanReset, type Plan } from "@/lib/plans";
 
-export type Teacher = { email: string; teacherId: string; plan: Plan };
+export type Teacher = { email: string; teacherId: string; teacherName?: string; teacherTitle?: string; plan: Plan };
 
 export function studentScope({ teacherId, email }: Teacher) {
   // Never fall back to an email match for a record that already has an owner.
@@ -26,12 +26,14 @@ export async function lookupTeacher(email: string, staffId?: string): Promise<Te
     disabledAt: null,
     ...(staffId ? { _id: staffId } : {}),
   })
-    .select("plan")
+    .select("plan name coachName coachTitle")
     .lean();
   if (!record) return null;
   return {
     email,
     teacherId: String(record._id),
+    teacherName: record.coachName ?? record.name,
+    teacherTitle: record.coachTitle,
     plan: isProAllowlisted(email) ? "pro" : (record.plan ?? "pro"),
   };
 }

@@ -5,8 +5,14 @@ import { load } from "./route-loader.mjs";
 
 const server = { NextResponse: Response };
 const api = load("lib/api", { "next/server": server, mongoose: {} });
-const courses = { "@/data/denemeCourses": load("data/denemeCourses", {}) };
+const courses = {
+  "@/data/denemeCourses": load("data/denemeCourses", {}),
+  "@/data/examTemplates": load("data/examTemplates", {}),
+};
 const net = load("utils/deneme", {
+  "@/utils/examScoring": load("utils/examScoring", {
+    "@/data/examTemplates": load("data/examTemplates", {}),
+  }),
   "@/utils/exam-checks": load("utils/exam-checks", courses),
   ...courses,
 });
