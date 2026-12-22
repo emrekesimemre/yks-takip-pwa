@@ -2,18 +2,25 @@
 
 import { signIn } from "next-auth/react";
 import { FcGoogle } from "react-icons/fc";
-import { motion } from "framer-motion";
+import { FiArrowUpRight } from "react-icons/fi";
 
-export default function LoginButton() {
+export default function LoginButton({ compact = false }: { compact?: boolean }) {
   return (
-    <motion.button
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
+    <button
+      type="button"
       onClick={() => signIn("google", { callbackUrl: "/" })}
-      className="w-full flex items-center justify-center gap-3 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors py-3.5 px-4 rounded-xl font-semibold shadow-sm hover:shadow-md"
+      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors ${compact
+        ? "min-h-11 border border-slate-200 bg-white px-4 text-sm text-slate-800 hover:bg-slate-50"
+        : "min-h-13 bg-blue-600 px-5 py-3 text-[15px] text-white shadow-sm hover:bg-blue-700"}`}
     >
-      <FcGoogle className="text-2xl" />
-      Google ile Giriş Yap
-    </motion.button>
+      {compact ? (
+        <>Giriş Yap <FiArrowUpRight aria-hidden="true" size={17} /></>
+      ) : (
+        <>
+          <span className="rounded-full bg-white p-1"><FcGoogle aria-hidden="true" size={18} /></span>
+          Google ile Ücretsiz Başla
+        </>
+      )}
+    </button>
   );
 }

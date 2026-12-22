@@ -2,7 +2,6 @@ import ConfirmProvider from "@/components/ConfirmProvider";
 import AuthProvider from "@/components/AuthProvider";
 import OfflineBanner from "@/components/OfflineBanner";
 import PullToRefresh from "@/components/PullToRefresh";
-import { getPublicSiteUrl } from "@/lib/nextauth-url";
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
@@ -17,12 +16,12 @@ const inter = Inter({
 
 const APP_NAME = "MentorApp";
 const isPreview = process.env.VERCEL_ENV === "preview";
-const APP_TITLE = "MentorApp — Akademik Takip Sistemi";
+const APP_TITLE = "MentorApp — YKS & LGS Öğrenci Takip ve Veli Raporu";
 const APP_DESCRIPTION =
-  "Lise ve üniversite hazırlık öğrencileri için haftalık ders ve gelişim takip sistemi";
+  "Eğitim koçları ve öğretmenler için AI karne tarama, haftalık plan, yazılı takibi ve otomatik PDF veli raporu.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(getPublicSiteUrl()),
+  metadataBase: new URL("https://mentorapp-tr.vercel.app"),
   applicationName: APP_NAME,
   title: {
     default: APP_TITLE,
