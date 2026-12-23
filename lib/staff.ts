@@ -32,7 +32,7 @@ type RoleMapCache = {
 let cache: RoleMapCache | null = null;
 let cacheVersion = 0;
 let loading: Promise<Map<string, StaffRecord>> | null = null;
-let seeded = false;
+let legacyPlansMigrated = false;
 
 export class StaffError extends Error {
   status: number;
@@ -88,10 +88,6 @@ export function publicTeacherEmail(email: string | null | undefined) {
   const normalized = normalizeEmail(email ?? "");
   if (!normalized || isHiddenStaffEmail(normalized)) return "";
   return normalized;
-}
-
-function getSeedTeacherEmails(): string[] {
-  return parseEmailList(process.env.ALLOWED_EMAILS);
 }
 
 export function normalizeEmail(value: unknown): string | null {
@@ -233,40 +229,10 @@ async function readRecords(): Promise<StaffRecord[]> {
   }));
 }
 
-export async function ensureStaffSeeded() {
-  if (seeded) return;
+export async function ensureLegacyPlansMigrated() {
+  if (legacyPlansMigrated) return;
 
   await connectMongo();
-  const count = await Staff.countDocuments();
-  if (count === 0) {
-    const teacherEmails = getSeedTeacherEmails();
-    const adminEmails = getBootstrapAdminEmails();
-    const emails = [...new Set([...teacherEmails, ...adminEmails])];
-    if (emails.length > 0) {
-      try {
-        await Staff.insertMany(
-          emails.map((email) => ({
-            email,
-            plan: "pro",
-            roles: withLockedAdmin(
-              email,
-              [
-                ...(adminEmails.includes(email) ? (["admin"] as const) : []),
-                ...(teacherEmails.includes(email)
-                  ? (["teacher"] as const)
-                  : []),
-              ],
-              adminEmails,
-            ),
-          })),
-          { ordered: false },
-        );
-      } catch (error) {
-        if (!isDuplicateKey(error)) throw error;
-      }
-    }
-  }
-
   // Only new public registrations carry this marker. Preserve pre-launch accounts, even
   // those assigned a provisional Free plan, without changing their roles or usage.
   await Staff.updateMany(
@@ -277,7 +243,7 @@ export async function ensureStaffSeeded() {
     { $set: { plan: "pro" } },
     { timestamps: false },
   );
-  seeded = true;
+  legacyPlansMigrated = true;
 }
 
 async function syncBootstrapAdmins() {
@@ -300,7 +266,7 @@ async function syncBootstrapAdmins() {
 
 async function loadRoleMap(): Promise<Map<string, StaffRecord>> {
   const version = cacheVersion;
-  await ensureStaffSeeded();
+  await ensureLegacyPlansMigrated();
   const records = await readRecords();
   if (version !== cacheVersion) return loadRoleMap();
 
@@ -328,7 +294,7 @@ export async function resolveStaffAccess(email: string | null | undefined) {
   if (!normalized) return { isAdmin: false, isTeacher: false };
 
   // Role changes and first sign-ins must be visible across server instances.
-  await ensureStaffSeeded();
+  await ensureLegacyPlansMigrated();
   const record = await Staff.findOne({ email: normalized, disabledAt: null })
     .select("_id roles")
     .lean();
@@ -362,7 +328,7 @@ export async function listTeachers(): Promise<TeacherProfile[]> {
 }
 
 export async function listStaff(): Promise<StaffListItem[]> {
-  await ensureStaffSeeded();
+  await ensureLegacyPlansMigrated();
   await connectMongo();
   await syncBootstrapAdmins();
   invalidateStaffCache();
@@ -399,7 +365,7 @@ export async function updateStaffName(
     throw new StaffError("Personel bulunamadı.", 404);
   }
 
-  await ensureStaffSeeded();
+  await ensureLegacyPlansMigrated();
   await connectMongo();
   await syncBootstrapAdmins();
 
@@ -426,7 +392,7 @@ export async function updateStaffRoles(
   }
   if (!roles) throw new StaffError("Geçersiz rol seçimi.", 400);
 
-  await ensureStaffSeeded();
+  await ensureLegacyPlansMigrated();
   await connectMongo();
   await syncBootstrapAdmins();
 
@@ -466,7 +432,7 @@ export async function deleteStaff(
     throw new StaffError("Personel bulunamadı.", 404);
   }
 
-  await ensureStaffSeeded();
+  await ensureLegacyPlansMigrated();
   await connectMongo();
 
   const bootstrapAdmins = getBootstrapAdminEmails();
@@ -485,13 +451,4 @@ export async function deleteStaff(
   // Open registration must not reinstate an account removed by an administrator.
   await Staff.updateOne({ email }, { $set: { roles: [], disabledAt: new Date(), name: "", coachName: "", coachTitle: "" } });
   invalidateStaffCache();
-}
-
-function isDuplicateKey(error: unknown) {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: number }).code === 11000
-  );
 }
