@@ -5,7 +5,7 @@ import GoogleProvider from "next-auth/providers/google";
 import { assertServerEnv } from "@/lib/env";
 import { ensureNextAuthUrl } from "@/lib/nextauth-url";
 import { prepareAccount } from "@/lib/accounts";
-import { resolveStaffAccess } from "@/lib/staff";
+import { resolveStaffAccess, safeResolveStaffAccess } from "@/lib/staff";
 
 assertServerEnv();
 ensureNextAuthUrl();
@@ -65,11 +65,18 @@ export const authOptions: NextAuthOptions = {
           return {};
         }
         token.email = email;
-        const access = await resolveStaffAccess(email);
+        const access = await safeResolveStaffAccess(email);
+        // Retain the signed identity for retry, but expose no usable session
+        // credentials or permissions until MongoDB confirms it again.
+        if (access.error) {
+          return { ...token, staffLookupFailed: true, isAdmin: false, isTeacher: false };
+        }
+        if (!access.staffId || (!access.isTeacher && !access.isAdmin)) return {};
         if (isTestTeacher && (!access.isTeacher || access.isAdmin)) {
           return {};
         }
         if (token.staffId && token.staffId !== access.staffId) return {};
+        delete token.staffLookupFailed;
         token.staffId = access.staffId;
         token.isAdmin = access.isAdmin;
         token.isTeacher = access.isTeacher;
@@ -77,6 +84,9 @@ export const authOptions: NextAuthOptions = {
       return token;
     },
     async session({ session, token }) {
+      if (token.staffLookupFailed) {
+        return { ...session, staffLookupFailed: true, user: { isAdmin: false, isTeacher: false } };
+      }
       if (session.user) {
         session.user.staffId = token.staffId;
         session.user.email = token.email as string;

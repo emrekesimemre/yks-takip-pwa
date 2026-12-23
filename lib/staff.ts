@@ -327,13 +327,16 @@ export async function resolveStaffAccess(email: string | null | undefined) {
   const normalized = normalizeEmail(email ?? "");
   if (!normalized) return { isAdmin: false, isTeacher: false };
 
-  const map = await getRoleMap();
-  const record = map.get(normalized);
+  // Role changes and first sign-ins must be visible across server instances.
+  await ensureStaffSeeded();
+  const record = await Staff.findOne({ email: normalized, disabledAt: null })
+    .select("_id roles")
+    .lean();
+  const roles = normalizeRoles(record?.roles) ?? [];
   return {
-    staffId: record?.staffId,
-    isAdmin:
-      isBootstrapAdmin(normalized) || Boolean(record?.roles.includes("admin")),
-    isTeacher: Boolean(record?.roles.includes("teacher")),
+    staffId: record ? String(record._id) : undefined,
+    isAdmin: isBootstrapAdmin(normalized) || roles.includes("admin"),
+    isTeacher: roles.includes("teacher"),
   };
 }
 

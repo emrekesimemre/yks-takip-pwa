@@ -44,3 +44,31 @@ test("Pro list matches complete normalized emails only", (t) => {
   assert.ok(isProAllowlisted("second@example.invalid"));
   assert.equal(isProAllowlisted("xfirst@example.invalid"), false);
 });
+
+test("Free rejects a fourth active student and a seventh scan before invoking writes", async () => {
+  const teacher = { teacherId: "owner", email: "test@example.invalid", plan: "free" };
+  const query = value => ({ select: () => ({ lean: async () => value }) });
+  const scope = { teacherId: teacher.teacherId };
+  const { withStudentSlot, withScanSlot, QuotaError } = load("lib/quotas", {
+    mongoose: { default: { connection: { transaction: fn => fn({}) } } },
+    "@/lib/accounts": { studentScope: () => scope },
+    "@/lib/plans": { FREE, nextScanReset, planUsage },
+    "@/models/Student": { default: {
+      countDocuments(filter) {
+        assert.deepEqual(filter, { ...scope, archivedAt: null });
+        return { session: async () => 3 };
+      },
+    } },
+    "@/models/Staff": { default: {
+      updateOne: async () => ({ matchedCount: 1 }),
+      findOne: () => query(null),
+      findOneAndUpdate(filter) {
+        assert.equal(filter._id, teacher.teacherId);
+        assert.equal(filter.$or[0].aiScanCount.$lt, 6);
+        return query(null);
+      },
+    } },
+  });
+  await assert.rejects(withStudentSlot(teacher, assert.fail), QuotaError);
+  await assert.rejects(withScanSlot(teacher, assert.fail), QuotaError);
+});
