@@ -1,6 +1,6 @@
 import connectMongo from "@/lib/mongo";
 import {
-  ensureStaffSeeded,
+  ensureLegacyPlansMigrated,
   invalidateStaffCache,
   isBootstrapAdminEmail,
   isProAllowlisted,
@@ -19,7 +19,7 @@ export function studentScope({ teacherId, email }: Teacher) {
 
 export async function lookupTeacher(email: string, staffId?: string): Promise<Teacher | null> {
   await connectMongo();
-  await ensureStaffSeeded();
+  await ensureLegacyPlansMigrated();
   const record = await Staff.findOne({
     email,
     roles: "teacher",
@@ -45,7 +45,7 @@ export async function prepareAccount({ email, name, googleSubject }: Identity) {
   const normalized = normalizeEmail(email);
   if (!normalized) return null;
   await connectMongo();
-  await ensureStaffSeeded();
+  await ensureLegacyPlansMigrated();
   const admin = isBootstrapAdminEmail(normalized);
   const reset = nextScanReset();
 
