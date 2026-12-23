@@ -8,6 +8,7 @@ import { getMongodbUri } from "@/lib/env";
 import { safeResolveStaffAccess } from "@/lib/staff";
 import LandingPage from "@/components/LandingPage";
 import HomeAuthActions from "@/components/HomeAuthActions";
+import LoginButton from "@/components/LoginButton";
 import AppFooter from "@/components/AppFooter";
 import { FiBarChart2, FiCalendar, FiTarget } from "react-icons/fi";
 import { BrandIconMark } from "@/lib/brand-icon";
@@ -35,14 +36,6 @@ export default async function Home({ searchParams }: {
     }
   }
   const session = await getServerSession(authOptions);
-  const access = await safeResolveStaffAccess(session?.user?.email);
-  const isAdmin = access.error ? false : access.isAdmin;
-  const isTeacher = access.error ? false : access.isTeacher;
-
-  if (session && isTeacher && !isAdmin) {
-    redirect("/dashboard");
-  }
-
   if (!session) {
     const { error } = await searchParams;
     return (
@@ -53,6 +46,37 @@ export default async function Home({ searchParams }: {
       </LandingPage>
     );
   }
+
+  const access = session.staffLookupFailed
+    ? { error: true as const }
+    : await safeResolveStaffAccess(session.user?.email);
+  if (access.error || !session.user?.email || (!access.isAdmin && !access.isTeacher)) {
+    return (
+      <main className="min-h-screen login-bg grid place-items-center p-4">
+        <div role="alert" className="glass-card max-w-md space-y-4 rounded-2xl p-6 text-slate-800">
+          {access.error ? (
+            <>
+              <h1 className="text-lg font-semibold">Yetki bilgileri alınamadı</h1>
+              <p>Hesabınızı şu anda doğrulayamıyoruz. Lütfen kısa bir süre sonra tekrar deneyin.</p>
+              {/* Force a new server request even when the current URL is already /. */}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href="/" className="btn-primary inline-flex">Tekrar dene</a>
+            </>
+          ) : (
+            <>
+              <h1 className="text-lg font-semibold">Yeniden giriş yapın</h1>
+              <p>Oturumunuz geçersiz veya bu hesabın panel erişimi yok. Yetkili Google hesabınızla giriş yapın.</p>
+              <LoginButton compact />
+            </>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  const { isAdmin, isTeacher } = access;
+  if (!isAdmin) redirect("/dashboard");
+  if (!isTeacher) redirect("/admin");
 
   const features = [
     {

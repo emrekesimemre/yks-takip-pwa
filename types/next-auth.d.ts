@@ -2,6 +2,7 @@ import "next-auth";
 
 declare module "next-auth" {
   interface Session {
+    staffLookupFailed?: boolean;
     user: {
       staffId?: string;
       name?: string | null;
@@ -15,6 +16,7 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
   interface JWT {
+    staffLookupFailed?: boolean;
     staffId?: string;
     isAdmin?: boolean;
     isTeacher?: boolean;

@@ -33,7 +33,10 @@ test("Google signup, JWT and API sessions use the same trimmed lowercase address
   };
   const auth = load("lib/auth", {
     "@/lib/accounts": accounts,
-    "@/lib/staff": { resolveStaffAccess: async address => ({ isTeacher: address === normalized }) },
+    "@/lib/staff": {
+      resolveStaffAccess: async address => ({ isTeacher: address === normalized }),
+      safeResolveStaffAccess: async address => ({ staffId: "staff", isTeacher: address === normalized, error: false }),
+    },
     "@/lib/dev-login": { devTeachers: [], devLoginEnabled: () => false },
     "@/lib/env": { assertServerEnv() {} }, "@/lib/nextauth-url": { ensureNextAuthUrl() {} },
     "next-auth/providers/google": { default: config => config },

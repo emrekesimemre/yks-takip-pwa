@@ -185,3 +185,11 @@ test("direct deletion removes only the selected active student even with identic
   assert.notEqual(students[0]._id, id);
   assert.equal((await remove(direct)).status, 409);
 });
+
+test("an assigned owner always takes precedence over the legacy email match", () => {
+  const scope = studentScope({ teacherId: "owner", email });
+  assert.ok(matches({ teacherId: "owner", teacherEmail: "old@example.invalid" }, scope));
+  assert.ok(matches({ teacherEmail: email }, scope));
+  assert.ok(!matches({ teacherId: "other", teacherEmail: email }, scope));
+  assert.ok(!matches({ teacherEmail: "other@example.invalid" }, scope));
+});
